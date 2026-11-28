@@ -1,14 +1,14 @@
-// HK Retro Racer (v06) — Core Engine, Physics, AI, Solid Trams, HUD & Garage
+// HK Retro Racer (v07) — True Free-Steering Physics, Far Visibility, Solid Trams & Smooth Unlocks
 
 (function () {
-  const STORAGE_UNLOCK = 'hk_racer_v06_unlocked';
-  const STORAGE_LB = 'hk_racer_v06_lb';
+  const STORAGE_UNLOCK = 'hk_racer_v07_unlocked';
+  const STORAGE_LB = 'hk_racer_v07_lb';
   const TOTAL_LAPS = 2;
 
   // ===== STATE =====
   let selectedTrackId = window.HK_TRACKS[0].id;
   let selectedVehicleId = window.HK_VEHICLES[0].id;
-  let timeMode = 'auto'; // auto | morning | sunset | night
+  let timeMode = 'auto';
   let unlockedCount = Math.max(1, parseInt(localStorage.getItem(STORAGE_UNLOCK) || '1', 10));
 
   let isRacing = false;
@@ -16,30 +16,29 @@
   let countdownTimer = 0;
   let raceTime = 0;
   let checkpointTimer = 35;
-  let lastCheckpointIndex = 0; // 0..5 across 2 laps
+  let lastCheckpointIndex = 0;
+  let nextTrackIdToPlay = null;
 
-  // Input
   const keys = { left: false, right: false, gas: false, brake: false };
   let autoGas = false;
 
-  // Three.js Race Objects
   let renderer, scene, camera;
   let trackData = null;
   let trackSceneObjs = null;
   let racers = [];
   let playerRacer = null;
   let lastFrameTime = 0;
+  let camHeading = 0;
 
   // Garage Three.js
   let garageRenderer, garageScene, garageCam, garageMesh;
 
-  // DOM refs
   const $ = id => document.getElementById(id);
   const canvas = $('game-canvas');
   const radarCanvas = $('radar-canvas');
   const radarCtx = radarCanvas.getContext('2d');
 
-  // ===== SKY & TIME OF DAY =====
+  // ===== SKY & TIME OF DAY (FAR VISIBILITY FOR HARBOUR SKYLINES) =====
   function getSkyPreset() {
     let mode = timeMode;
     if (mode === 'auto') {
@@ -49,12 +48,12 @@
       else mode = 'night';
     }
     if (mode === 'morning') {
-      return { sky: 0x74b9ff, fog: 0x8ecae6, amb: 0xffffff, ambInt: 0.78, sun: 0xfff8e7, sunInt: 0.95, isNight: false };
+      return { sky: 0x6db8f7, fog: 0x9bd2fa, amb: 0xffffff, ambInt: 0.82, sun: 0xfff8e7, sunInt: 0.98, isNight: false };
     }
     if (mode === 'sunset') {
-      return { sky: 0xd96b43, fog: 0xc85a53, amb: 0xffccb3, ambInt: 0.62, sun: 0xff9f43, sunInt: 0.9, isNight: false };
+      return { sky: 0xd96b43, fog: 0xc86452, amb: 0xffccb3, ambInt: 0.66, sun: 0xff9f43, sunInt: 0.92, isNight: false };
     }
-    return { sky: 0x0a1326, fog: 0x0d1b33, amb: 0x4b6584, ambInt: 0.55, sun: 0x82ccdd, sunInt: 0.65, isNight: true };
+    return { sky: 0x081124, fog: 0x0d1b36, amb: 0x5c7899, ambInt: 0.6, sun: 0x82ccdd, sunInt: 0.72, isNight: true };
   }
 
   // ===== LEADERBOARD HELPERS =====
@@ -167,6 +166,46 @@
     });
   }
 
+  // ===== TRACK PROJECTION FOR TRUE FREE-STEERING =====
+  function projectToTrack(x, z, hintIdx) {
+    const pts = trackData.pts;
+    const N = pts.length;
+    let bestIdx = hintIdx;
+    let bestDistSq = Infinity;
+
+    // Local search window around current segment so hairpins never confuse progress
+    for (let offset = -20; offset <= 20; offset++) {
+      const i = (hintIdx + offset + N) % N;
+      const dx = x - pts[i].x;
+      const dz = z - pts[i].z;
+      const dSq = dx * dx + dz * dz;
+      if (dSq < bestDistSq) {
+        bestDistSq = dSq;
+        bestIdx = i;
+      }
+    }
+
+    const p = pts[bestIdx];
+    const tan = trackData.tangents[bestIdx];
+    const right = trackData.rights[bestIdx];
+    const relX = x - p.x;
+    const relZ = z - p.z;
+
+    const along = relX * tan.x + relZ * tan.z;
+    const lat = relX * right.x + relZ * right.z;
+    const segLen = trackData.totalLength / N;
+    const localS = ((bestIdx * segLen + along) % trackData.totalLength + trackData.totalLength) % trackData.totalLength;
+
+    return { segIdx: bestIdx, localS, lat, pos: p, tan, right, t: localS / trackData.totalLength };
+  }
+
+  function angleDiff(a, b) {
+    let d = a - b;
+    while (d > Math.PI) d -= Math.PI * 2;
+    while (d < -Math.PI) d += Math.PI * 2;
+    return d;
+  }
+
   // ===== RACE SETUP =====
   function initRenderer() {
     renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -201,36 +240,44 @@
 
     scene = new THREE.Scene();
     scene.background = new THREE.Color(preset.sky);
-    scene.fog = new THREE.Fog(preset.fog, 140, 560);
+    // Far fog so Kowloon skyline, ICC, Lion Rock & bridges are clearly visible!
+    scene.fog = new THREE.Fog(preset.fog, 420, 1650);
 
-    camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.5, 900);
+    camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.5, 2200);
 
     scene.add(new THREE.AmbientLight(preset.amb, preset.ambInt));
     const sun = new THREE.DirectionalLight(preset.sun, preset.sunInt);
-    sun.position.set(120, 220, 100);
+    sun.position.set(160, 260, 140);
     scene.add(sun);
 
     trackData = window.buildTrackData(trackDef);
     trackSceneObjs = window.buildTrackScene(scene, trackData, preset.isNight);
 
-    // Build 8 racers on a proper 2x4 staggered grid (Player starts P8)
     racers = [];
     const aiPool = window.HK_VEHICLES.filter(v => v.id !== selectedVehicleId);
     const gridVehicles = [];
-    for (let i = 0; i < 7; i++) {
-      gridVehicles.push(aiPool[i % aiPool.length]);
-    }
-    gridVehicles.push(window.getVehicleById(selectedVehicleId)); // Index 7 = Player
+    for (let i = 0; i < 7; i++) gridVehicles.push(aiPool[i % aiPool.length]);
+    gridVehicles.push(window.getVehicleById(selectedVehicleId)); // Player = P8
 
+    const N = trackData.pts.length;
     for (let i = 0; i < 8; i++) {
       const v = gridVehicles[i];
       const isPlayer = (i === 7);
-      const row = Math.floor(i / 2); // 0..3
-      const col = i % 2;             // 0 = left, 1 = right
+      const row = Math.floor(i / 2);
+      const col = i % 2;
       const startS = -8 - row * 10.5 - (col * 3.5);
       const startLat = col === 0 ? -3.0 : 3.0;
 
+      const sp = trackData.sampleAt(startS);
+      const wx = sp.pos.x + sp.right.x * startLat;
+      const wz = sp.pos.z + sp.right.z * startLat;
+      const heading = Math.atan2(sp.tan.x, sp.tan.z);
+      const wrappedLocalS = ((startS % trackData.totalLength) + trackData.totalLength) % trackData.totalLength;
+      const startSegIdx = Math.floor((wrappedLocalS / trackData.totalLength) * N) % N;
+
       const mesh = window.createVehicleMesh(v.id);
+      mesh.position.set(wx, 0.05, wz);
+      mesh.rotation.y = heading;
       scene.add(mesh);
 
       const r = {
@@ -238,29 +285,34 @@
         vehicle: v,
         mesh,
         s: startS,
+        lap: -1,
+        segIdx: startSegIdx,
         lat: startLat,
+        worldX: wx,
+        worldZ: wz,
+        heading,
         speed: 0,
         latVel: 0,
-        steerAngle: 0,
         wobble: 0,
-        // AI holds its own lane naturally (no "Red Sea" parting)
-        preferredLane: startLat + (Math.random() - 0.5) * 1.2,
+        sample: sp,
+        preferredLane: startLat + (Math.random() - 0.5) * 1.1,
         aiSkill: trackDef.aiPace * (0.94 + (7 - i) * 0.015),
-        finished: false,
-        finishTime: 0
+        finished: false
       };
-      updateRacerTransform(r);
       racers.push(r);
-      if (isPlayer) playerRacer = r;
+      if (isPlayer) {
+        playerRacer = r;
+        camHeading = heading;
+      }
     }
 
-    // Reset race state
     isRacing = true;
     racePhase = 'countdown';
     countdownTimer = 3.2;
     raceTime = 0;
     checkpointTimer = trackDef.checkpointTime;
     lastCheckpointIndex = 0;
+    nextTrackIdToPlay = null;
 
     $('menu-overlay').classList.add('hidden');
     $('finish-modal').classList.remove('open');
@@ -268,18 +320,6 @@
     $('hud-veh').textContent = playerRacer.vehicle.shortName;
     $('countdown').style.display = 'block';
     $('countdown').textContent = '3';
-  }
-
-  function updateRacerTransform(r) {
-    const sample = trackData.sampleAt(r.s);
-    const wx = sample.pos.x + sample.right.x * r.lat;
-    const wz = sample.pos.z + sample.right.z * r.lat;
-    r.mesh.position.set(wx, 0.05, wz);
-    const baseYaw = Math.atan2(sample.tan.x, sample.tan.z);
-    r.mesh.rotation.y = baseYaw - r.steerAngle * 0.22 + r.wobble;
-    r.worldX = wx;
-    r.worldZ = wz;
-    r.sample = sample;
   }
 
   // ===== PHYSICS & AI STEP =====
@@ -328,140 +368,161 @@
       tr.mesh.rotation.y = Math.atan2(sp.tan.x, sp.tan.z);
     });
 
-    const maxLat = trackData.roadHalfWidth - 1.35;
+    const maxLat = trackData.roadHalfWidth - 1.3;
+    const N = trackData.pts.length;
 
-    // Update each racer
-    racers.forEach(r => {
+    // 1. PLAYER: TRUE FREE-STEERING PHYSICS (NO AUTO-STEER!)
+    {
+      const r = playerRacer;
       const v = r.vehicle;
-      let throttle = 0, brake = 0, steer = 0;
+      const throttle = (keys.gas || autoGas) ? 1 : 0;
+      const brake = keys.brake ? 1 : 0;
+      let steer = 0;
+      if (keys.left) steer += 1;  // +yaw = turn left
+      if (keys.right) steer -= 1; // -yaw = turn right
 
-      if (r.isPlayer) {
-        throttle = (keys.gas || autoGas) ? 1 : 0;
-        brake = keys.brake ? 1 : 0;
-        if (keys.left) steer -= 1;
-        if (keys.right) steer += 1;
-      } else {
-        // AI driving: starts from 0, holds lane, brakes for tight curves, dodges trams
-        const lookAhead = trackData.sampleAt(r.s + 26);
-        const cornerSharpness = Math.abs(lookAhead.curv);
-        const targetSpeed = v.maxSpeed * r.aiSkill * (cornerSharpness > 0.055 ? 0.74 : (cornerSharpness > 0.03 ? 0.88 : 1.0));
+      if (throttle > 0) r.speed += v.accel * throttle * dt;
+      else r.speed -= 10.5 * dt;
+      if (brake > 0) r.speed -= 44 * brake * dt;
+      r.speed = Math.max(0, Math.min(v.maxSpeed, r.speed));
 
-        if (r.speed < targetSpeed) throttle = 1;
-        else brake = 0.45;
-
-        // Check if a tram is directly ahead in AI's lane
-        let desiredLane = r.preferredLane;
-        trams.forEach(tr => {
-          const ds = ((tr.s - r.s) + trackData.totalLength) % trackData.totalLength;
-          if (ds > 2 && ds < 40 && Math.abs(tr.lat - r.lat) < 3.0) {
-            desiredLane = tr.lat > 0 ? -3.4 : 3.4;
-          }
-        });
-
-        const latErr = desiredLane - r.lat;
-        steer = Math.max(-1, Math.min(1, latErr * 0.45));
+      // Steering directly rotates the car's world heading
+      if (r.speed > 0.4) {
+        const speedRatio = Math.min(1, r.speed / 18);
+        const highSpeedDamp = 1 - 0.25 * (r.speed / v.maxSpeed);
+        r.heading += steer * (v.turnRate * 0.72) * speedRatio * highSpeedDamp * dt;
+        // Slight cornering speed scrub when turning hard
+        if (steer !== 0) r.speed *= (1 - 0.08 * dt);
       }
 
-      // Longitudinal acceleration & braking
-      if (throttle > 0) {
-        r.speed += v.accel * throttle * dt;
-      } else {
-        r.speed -= 10 * dt; // natural engine coasting
-      }
-      if (brake > 0) {
-        r.speed -= 42 * brake * dt;
-      }
-
-      // Cornering scrub & centrifugal push
-      const curv = r.sample ? r.sample.curv : 0;
-      const centrifugal = curv * (r.speed * r.speed) * 0.011;
-      const steerForce = steer * v.turnRate * (0.45 + 0.55 * Math.min(1, r.speed / 28)) * 8.5;
-
-      r.latVel += (steerForce - centrifugal) * dt;
-      r.latVel *= Math.pow(0.06, dt);
-      r.lat += r.latVel * dt;
-      r.steerAngle += (steer - r.steerAngle) * Math.min(1, dt * 10);
+      // Move in the exact world direction the car is pointing
+      r.worldX += Math.sin(r.heading) * r.speed * dt;
+      r.worldZ += Math.cos(r.heading) * r.speed * dt;
       r.wobble *= Math.pow(0.02, dt);
 
-      // Guardrail collision
-      if (r.lat < -maxLat) {
-        r.lat = -maxLat;
-        r.latVel = Math.max(0, r.latVel * -0.3);
-        r.speed *= 0.96;
-      } else if (r.lat > maxLat) {
-        r.lat = maxLat;
-        r.latVel = Math.min(0, r.latVel * -0.3);
-        r.speed *= 0.96;
+      // Project onto track to measure progress & enforce guardrails
+      const prevSeg = r.segIdx;
+      const proj = projectToTrack(r.worldX, r.worldZ, r.segIdx);
+      if (prevSeg > N * 0.75 && proj.segIdx < N * 0.25) r.lap += 1;
+      else if (prevSeg < N * 0.25 && proj.segIdx > N * 0.75) r.lap -= 1;
+
+      r.segIdx = proj.segIdx;
+      r.lat = proj.lat;
+      r.s = r.lap * trackData.totalLength + proj.localS;
+      r.sample = proj;
+
+      // Guardrail collision: if you don't steer into a bend, you hit the wall!
+      if (Math.abs(r.lat) > maxLat) {
+        const side = Math.sign(r.lat);
+        const clampedLat = side * maxLat;
+        const pushBack = r.lat - clampedLat;
+        r.worldX -= proj.right.x * pushBack;
+        r.worldZ -= proj.right.z * pushBack;
+        r.lat = clampedLat;
+
+        // Impact slows you down and deflects heading smoothly along the rail
+        const roadYaw = Math.atan2(proj.tan.x, proj.tan.z);
+        const diff = angleDiff(roadYaw, r.heading);
+        r.heading += diff * Math.min(1, dt * 6.5);
+        r.speed *= (Math.abs(diff) > 0.35) ? 0.78 : 0.94;
+        r.wobble = -side * 0.14;
       }
 
-      r.speed = Math.max(0, Math.min(v.maxSpeed, r.speed));
-      r.s += r.speed * dt;
-      updateRacerTransform(r);
+      r.mesh.position.set(r.worldX, 0.05, r.worldZ);
+      r.mesh.rotation.y = r.heading + r.wobble;
+    }
 
-      // Solid Ding Ding Tram collisions (cannot drive through!)
+    // 2. AI RIVALS: Fair launch, holds own lane, brakes for corners, dodges trams
+    racers.forEach(r => {
+      if (r.isPlayer) return;
+      const v = r.vehicle;
+      const lookAhead = trackData.sampleAt(r.s + 26);
+      const cornerSharpness = Math.abs(lookAhead.curv);
+      const targetSpeed = v.maxSpeed * r.aiSkill * (cornerSharpness > 0.055 ? 0.72 : (cornerSharpness > 0.03 ? 0.87 : 1.0));
+
+      if (r.speed < targetSpeed) r.speed += v.accel * dt;
+      else r.speed -= 22 * dt;
+      r.speed = Math.max(0, Math.min(v.maxSpeed, r.speed));
+
+      let desiredLane = r.preferredLane;
       trams.forEach(tr => {
-        const dx = r.worldX - tr.worldX;
-        const dz = r.worldZ - tr.worldZ;
-        const distSq = dx * dx + dz * dz;
-        const minDist = (v.width * 0.5 + tr.halfW) + 0.9;
-        if (distSq < minDist * minDist) {
-          // Bounce hard & lose speed
-          const pushSide = (r.lat >= tr.lat) ? 1 : -1;
-          r.lat = Math.max(-maxLat, Math.min(maxLat, tr.lat + pushSide * (tr.halfW + v.width * 0.55 + 0.6)));
-          r.latVel = pushSide * 8;
-          r.speed *= 0.35;
-          r.wobble = pushSide * 0.38;
-          updateRacerTransform(r);
+        const ds = ((tr.s - r.s) + trackData.totalLength) % trackData.totalLength;
+        if (ds > 2 && ds < 42 && Math.abs(tr.lat - r.lat) < 3.0) {
+          desiredLane = tr.lat > 0 ? -3.4 : 3.4;
         }
       });
 
-      // Check AI finish
-      if (!r.isPlayer && !r.finished && r.s >= trackData.totalLength * TOTAL_LAPS) {
+      const latErr = desiredLane - r.lat;
+      r.latVel += (Math.max(-1, Math.min(1, latErr * 0.5)) * v.turnRate * 6 - r.latVel * 4) * dt;
+      r.lat = Math.max(-maxLat, Math.min(maxLat, r.lat + r.latVel * dt));
+      r.s += r.speed * dt;
+      r.wobble *= Math.pow(0.02, dt);
+
+      const sp = trackData.sampleAt(r.s);
+      r.sample = sp;
+      r.worldX = sp.pos.x + sp.right.x * r.lat;
+      r.worldZ = sp.pos.z + sp.right.z * r.lat;
+      r.heading = Math.atan2(sp.tan.x, sp.tan.z);
+      r.mesh.position.set(r.worldX, 0.05, r.worldZ);
+      r.mesh.rotation.y = r.heading + r.wobble;
+
+      if (!r.finished && r.s >= trackData.totalLength * TOTAL_LAPS) {
         r.finished = true;
-        r.finishTime = raceTime;
       }
     });
 
-    // Symmetric Car-to-Car Collisions
+    // 3. SOLID DING DING TRAM COLLISIONS (World Space)
+    racers.forEach(r => {
+      trams.forEach(tr => {
+        const dx = r.worldX - tr.worldX;
+        const dz = r.worldZ - tr.worldZ;
+        const dist = Math.hypot(dx, dz);
+        const minDist = (r.vehicle.width * 0.5 + tr.halfW) + 1.1;
+        if (dist < minDist && dist > 0.001) {
+          const nx = dx / dist;
+          const nz = dz / dist;
+          const overlap = minDist - dist + 0.4;
+          r.worldX += nx * overlap;
+          r.worldZ += nz * overlap;
+          r.speed *= 0.35;
+          r.wobble = 0.35;
+          r.mesh.position.set(r.worldX, 0.05, r.worldZ);
+        }
+      });
+    });
+
+    // 4. SYMMETRIC CAR-TO-CAR COLLISIONS (World Space)
     for (let i = 0; i < racers.length; i++) {
       for (let j = i + 1; j < racers.length; j++) {
         const a = racers[i];
         const b = racers[j];
-        const ds = Math.abs(a.s - b.s);
-        const dl = Math.abs(a.lat - b.lat);
-        const minL = (a.vehicle.length + b.vehicle.length) * 0.44;
-        const minW = (a.vehicle.width + b.vehicle.width) * 0.48;
-
-        if (ds < minL && dl < minW) {
+        const dx = a.worldX - b.worldX;
+        const dz = a.worldZ - b.worldZ;
+        const dist = Math.hypot(dx, dz);
+        const minDist = (a.vehicle.width + b.vehicle.width) * 0.55;
+        if (dist < minDist && dist > 0.001) {
+          const nx = dx / dist;
+          const nz = dz / dist;
+          const overlap = minDist - dist + 0.15;
           const totalMass = a.vehicle.mass + b.vehicle.mass;
           const aShare = b.vehicle.mass / totalMass;
           const bShare = a.vehicle.mass / totalMass;
 
-          // Side-swipe vs rear-end
-          if (ds < minL * 0.65) {
-            const dir = (a.lat >= b.lat) ? 1 : -1;
-            const overlap = minW - dl + 0.15;
-            a.lat += dir * overlap * aShare;
-            b.lat -= dir * overlap * bShare;
-            a.latVel += dir * 4.5 * aShare;
-            b.latVel -= dir * 4.5 * bShare;
-            a.speed *= (1 - 0.05 * aShare);
-            b.speed *= (1 - 0.05 * bShare);
-            a.wobble = dir * 0.12;
-            b.wobble = -dir * 0.12;
-          } else {
-            // Rear-end momentum exchange
-            const avg = (a.speed * a.vehicle.mass + b.speed * b.vehicle.mass) / totalMass;
-            a.speed = avg * 0.92;
-            b.speed = avg * 0.96;
-            if (a.s < b.s) a.s -= 0.4;
-            else b.s -= 0.4;
-          }
+          a.worldX += nx * overlap * aShare;
+          a.worldZ += nz * overlap * aShare;
+          b.worldX -= nx * overlap * bShare;
+          b.worldZ -= nz * overlap * bShare;
+
+          const avgSpeed = (a.speed * a.vehicle.mass + b.speed * b.vehicle.mass) / totalMass;
+          a.speed = a.speed * 0.65 + avgSpeed * 0.30;
+          b.speed = b.speed * 0.65 + avgSpeed * 0.30;
+          a.wobble = 0.14 * aShare;
+          b.wobble = -0.14 * bShare;
         }
       }
     }
 
-    // Player Checkpoint & Lap Logic
+    // 5. CHECKPOINTS & FINISH
     const cpLen = trackData.totalLength / 3;
     const currentCp = Math.floor(Math.max(0, playerRacer.s) / cpLen);
     if (currentCp > lastCheckpointIndex) {
@@ -469,7 +530,6 @@
       checkpointTimer = Math.min(45, checkpointTimer + trackData.def.checkpointTime * 0.52);
     }
 
-    // Check Finish or Time Up
     if (playerRacer.s >= trackData.totalLength * TOTAL_LAPS) {
       finishRace(true);
     } else if (checkpointTimer <= 0) {
@@ -487,17 +547,19 @@
     const camH = playerRacer.vehicle.camHeight + (isPortrait ? 1.55 : 0);
     const camDist = isPortrait ? 10.6 : 9.4;
 
-    const sp = playerRacer.sample;
-    const targetX = playerRacer.worldX - sp.tan.x * camDist;
-    const targetZ = playerRacer.worldZ - sp.tan.z * camDist;
+    // Smoothly follow player's actual steering heading
+    camHeading += angleDiff(playerRacer.heading, camHeading) * Math.min(1, dt * 6.5);
+    const fx = Math.sin(camHeading);
+    const fz = Math.cos(camHeading);
 
-    camera.position.x += (targetX - camera.position.x) * Math.min(1, dt * 8.5);
-    camera.position.y += (camH - camera.position.y) * Math.min(1, dt * 8.5);
-    camera.position.z += (targetZ - camera.position.z) * Math.min(1, dt * 8.5);
+    const targetX = playerRacer.worldX - fx * camDist;
+    const targetZ = playerRacer.worldZ - fz * camDist;
 
-    const lookX = playerRacer.worldX + sp.tan.x * 16;
-    const lookZ = playerRacer.worldZ + sp.tan.z * 16;
-    camera.lookAt(lookX, 1.8, lookZ);
+    camera.position.x += (targetX - camera.position.x) * Math.min(1, dt * 10);
+    camera.position.y += (camH - camera.position.y) * Math.min(1, dt * 10);
+    camera.position.z += (targetZ - camera.position.z) * Math.min(1, dt * 10);
+
+    camera.lookAt(playerRacer.worldX + fx * 18, 1.8, playerRacer.worldZ + fz * 18);
   }
 
   // ===== HUD & HEADING-UP RADAR =====
@@ -517,7 +579,6 @@
     $('rpm-fill').style.width = `${Math.min(100, (playerRacer.speed / playerRacer.vehicle.maxSpeed) * 100)}%`;
     $('hud-prog').textContent = `${prog}%`;
 
-    // District + Corner Warning Pill
     const t = playerRacer.sample.t;
     const districts = trackData.def.districts;
     let dName = districts[0].name;
@@ -526,7 +587,7 @@
     }
     $('district-text').textContent = dName;
 
-    const ahead = trackData.sampleAt(playerRacer.s + 38);
+    const ahead = trackData.sampleAt(playerRacer.s + 40);
     const pill = $('info-pill');
     if (ahead.curv > 0.045) {
       $('corner-text').textContent = '⚠ SHARP RIGHT';
@@ -558,20 +619,17 @@
     const scale = 0.28;
     const px = playerRacer.worldX;
     const pz = playerRacer.worldZ;
-    const heading = Math.atan2(playerRacer.sample.tan.x, playerRacer.sample.tan.z);
-    const cosH = Math.cos(heading);
-    const sinH = Math.sin(heading);
+    const cosH = Math.cos(playerRacer.heading);
+    const sinH = Math.sin(playerRacer.heading);
 
     function toRadar(x, z) {
       const dx = x - px;
       const dz = z - pz;
-      // Heading-up rotation
       const rx = (dx * cosH - dz * sinH) * scale;
       const ry = (dx * sinH + dz * cosH) * scale;
       return [cx - rx, cy - ry];
     }
 
-    // Track loop
     ctx.beginPath();
     ctx.strokeStyle = 'rgba(255,255,255,0.45)';
     ctx.lineWidth = 4;
@@ -583,7 +641,6 @@
     ctx.closePath();
     ctx.stroke();
 
-    // AI dots
     racers.forEach(r => {
       if (r.isPlayer) return;
       const [rx, ry] = toRadar(r.worldX, r.worldZ);
@@ -593,7 +650,6 @@
       ctx.fill();
     });
 
-    // Player arrow
     ctx.fillStyle = '#00e5ff';
     ctx.beginPath();
     ctx.moveTo(cx, cy - 6);
@@ -607,6 +663,9 @@
     racePhase = 'finished';
     const sorted = [...racers].sort((a, b) => b.s - a.s);
     const pos = sorted.indexOf(playerRacer) + 1;
+    const nextBtn = $('finish-next-btn');
+    nextBtn.style.display = 'none';
+    nextTrackIdToPlay = null;
 
     $('finish-modal').classList.add('open');
     if (completed) {
@@ -615,12 +674,22 @@
       $('initials-wrap').style.display = 'flex';
 
       const idx = window.HK_TRACKS.findIndex(t => t.id === selectedTrackId);
-      if (pos <= 3 && idx + 1 >= unlockedCount && unlockedCount < window.HK_TRACKS.length) {
-        unlockedCount = idx + 2;
-        localStorage.setItem(STORAGE_UNLOCK, String(unlockedCount));
-        $('finish-unlock').textContent = `🔓 Unlocked: ${window.HK_TRACKS[idx + 1].name}!`;
+      const hasNext = idx + 1 < window.HK_TRACKS.length;
+
+      if (pos <= 3 && hasNext) {
+        const nextTr = window.HK_TRACKS[idx + 1];
+        if (idx + 1 >= unlockedCount) {
+          unlockedCount = idx + 2;
+          localStorage.setItem(STORAGE_UNLOCK, String(unlockedCount));
+          $('finish-unlock').textContent = `🔓 Unlocked: ${nextTr.starText} ${nextTr.name}!`;
+        } else {
+          $('finish-unlock').textContent = `Top 3 Podium! Ready for ${nextTr.name}?`;
+        }
+        nextTrackIdToPlay = nextTr.id;
+        selectedTrackId = nextTr.id; // Auto-select newly unlocked circuit
+        nextBtn.style.display = 'block';
       } else {
-        $('finish-unlock').textContent = pos <= 3 ? 'Top 3 Podium Finish!' : 'Finish Top 3 to unlock the next circuit.';
+        $('finish-unlock').textContent = pos <= 3 ? '🏆 Tier 1 Champion!' : 'Finish Top 3 to unlock the next circuit.';
       }
     } else {
       $('finish-title').textContent = '⏱ TIME UP!';
@@ -639,7 +708,7 @@
     renderTrackList();
   }
 
-  // ===== MAIN ANIMATION LOOP =====
+  // ===== MAIN LOOP =====
   function animate(now) {
     requestAnimationFrame(animate);
     const dt = Math.min(0.05, (now - lastFrameTime) / 1000 || 0.016);
@@ -707,6 +776,12 @@
   $('quit-btn').addEventListener('click', openMenu);
   $('finish-menu-btn').addEventListener('click', openMenu);
   $('finish-retry-btn').addEventListener('click', startRace);
+  $('finish-next-btn').addEventListener('click', () => {
+    if (nextTrackIdToPlay) {
+      selectedTrackId = nextTrackIdToPlay;
+      startRace();
+    }
+  });
 
   $('save-score-btn').addEventListener('click', () => {
     saveLeaderboardScore(selectedTrackId, $('initials-input').value, playerRacer.vehicle.shortName, raceTime);
