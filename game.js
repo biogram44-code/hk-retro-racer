@@ -1,14 +1,14 @@
-// HK Retro Racer (v08) — Solid Non-Phasing Collisions, Real Crash Slowdown & Overtaking AI
+// HK Retro Racer (v09) — Auto-Scaled Fair Checkpoint Timers, Solid Collisions & Overtaking AI
 
 (function () {
   const STORAGE_UNLOCK = 'hk_racer_v07_unlocked';
   const STORAGE_LB = 'hk_racer_v07_lb';
   const TOTAL_LAPS = 2;
 
-  // Update title to v08 automatically
-  document.title = 'HK Retro Racer (v08)';
+  // Update title to v09 automatically
+  document.title = 'HK Retro Racer (v09)';
   const h1 = document.querySelector('.title-block h1');
-  if (h1) h1.textContent = 'HK RETRO RACER (v08)';
+  if (h1) h1.textContent = 'HK RETRO RACER (v09)';
 
   // ===== STATE =====
   let selectedTrackId = window.HK_TRACKS[0].id;
@@ -20,9 +20,10 @@
   let racePhase = 'menu'; // menu | countdown | racing | finished
   let countdownTimer = 0;
   let raceTime = 0;
-  let checkpointTimer = 35;
+  let checkpointTimer = 45;
   let lastCheckpointIndex = 0;
   let nextTrackIdToPlay = null;
+  let bannerTimeout = null;
 
   const keys = { left: false, right: false, gas: false, brake: false };
   let autoGas = false;
@@ -83,6 +84,18 @@
     const m = Math.floor(sec / 60);
     const s = (sec % 60).toFixed(2).padStart(5, '0');
     return `${m}:${s}`;
+  }
+
+  function flashBanner(text, color) {
+    const el = $('countdown');
+    if (bannerTimeout) clearTimeout(bannerTimeout);
+    el.style.display = 'block';
+    el.style.color = color || '#38ef7d';
+    el.textContent = text;
+    bannerTimeout = setTimeout(() => {
+      if (racePhase === 'racing') el.style.display = 'none';
+      el.style.color = '#ffcc33';
+    }, 900);
   }
 
   // ===== MENU & GARAGE UI =====
@@ -299,7 +312,6 @@
         wobble: 0,
         sample: sp,
         preferredLane: startLat + (Math.random() - 0.5) * 1.1,
-        // Tighter, competitive AI pace across all 7 rivals
         aiSkill: trackDef.aiPace * (0.94 + (7 - i) * 0.014),
         finished: false
       };
@@ -314,7 +326,8 @@
     racePhase = 'countdown';
     countdownTimer = 3.2;
     raceTime = 0;
-    checkpointTimer = trackDef.checkpointTime;
+    // Auto-scale starting checkpoint timer to actual track length so longer circuits are always fair
+    checkpointTimer = Math.max(42, Math.round(trackData.totalLength / 42));
     lastCheckpointIndex = 0;
     nextTrackIdToPlay = null;
 
@@ -323,6 +336,7 @@
     $('hud').classList.add('active');
     $('hud-veh').textContent = playerRacer.vehicle.shortName;
     $('countdown').style.display = 'block';
+    $('countdown').style.color = '#ffcc33';
     $('countdown').textContent = '3';
   }
 
@@ -347,7 +361,7 @@
         racePhase = 'racing';
         $('countdown').textContent = 'GO!';
         lights.forEach(l => l.color.setHex(0x2ecc71));
-        setTimeout(() => { $('countdown').style.display = 'none'; }, 750);
+        setTimeout(() => { if (racePhase === 'racing') $('countdown').style.display = 'none'; }, 750);
       }
       updateCamera(dt);
       return;
@@ -427,7 +441,7 @@
       }
     }
 
-    // 2. AI RIVALS: Competitive pace + active overtaking around stopped/slower cars & trams
+    // 2. AI RIVALS: Competitive pace + active overtaking
     racers.forEach(r => {
       if (r.isPlayer) return;
       const v = r.vehicle;
@@ -441,7 +455,6 @@
 
       let desiredLane = r.preferredLane;
 
-      // Overtake any slower/stopped car (including the player!) ahead in the same lane
       racers.forEach(other => {
         if (other === r) return;
         const ds = other.s - r.s;
@@ -450,7 +463,6 @@
         }
       });
 
-      // Dodge trams
       trams.forEach(tr => {
         const ds = ((tr.s - r.s) + trackData.totalLength) % trackData.totalLength;
         if (ds > 2 && ds < 42 && Math.abs(tr.lat - r.lat) < 3.2) {
@@ -475,7 +487,7 @@
       }
     });
 
-    // 3. SOLID NON-PHASING CAR-TO-CAR COLLISIONS (Track-Space Bounding Box)
+    // 3. SOLID NON-PHASING CAR-TO-CAR COLLISIONS
     for (let i = 0; i < racers.length; i++) {
       for (let j = i + 1; j < racers.length; j++) {
         const a = racers[i];
@@ -494,7 +506,6 @@
           const penW = minW - Math.abs(dl);
 
           if (penL < penW * 1.15) {
-            // REAR-END / FRONT-END IMPACT: Physically separate along track + real slowdown!
             const dirS = ds >= 0 ? 1 : -1;
             const pushS = penL + 0.18;
 
@@ -513,7 +524,6 @@
               b.s -= dirS * pushS * bShare;
             }
 
-            // Sharp realistic speed drop for the rear-ending car
             const rear = ds < 0 ? a : b;
             const front = ds < 0 ? b : a;
             if (rear.speed > front.speed) {
@@ -526,7 +536,6 @@
             rear.wobble = (Math.random() > 0.5 ? 1 : -1) * 0.18;
             front.wobble = -rear.wobble * 0.6;
           } else {
-            // SIDE-SWIPE IMPACT: Physically separate sideways + speed scrub
             const dirL = dl >= 0 ? 1 : -1;
             const pushL = penW + 0.18;
 
@@ -556,7 +565,7 @@
       }
     }
 
-    // 4. SOLID DING DING TRAM COLLISIONS (Track-Space Bounding Box)
+    // 4. SOLID DING DING TRAM COLLISIONS
     racers.forEach(r => {
       trams.forEach(tr => {
         const localS = ((r.s % trackData.totalLength) + trackData.totalLength) % trackData.totalLength;
@@ -580,7 +589,6 @@
         }
       });
 
-      // Sync final 3D mesh transforms after all collisions
       if (!r.isPlayer) {
         const sp = trackData.sampleAt(r.s);
         r.worldX = sp.pos.x + sp.right.x * r.lat;
@@ -590,12 +598,16 @@
       r.mesh.rotation.y = r.heading + r.wobble;
     });
 
-    // 5. CHECKPOINTS & FINISH
+    // 5. AUTO-SCALED CHECKPOINTS & FINISH
     const cpLen = trackData.totalLength / 3;
     const currentCp = Math.floor(Math.max(0, playerRacer.s) / cpLen);
     if (currentCp > lastCheckpointIndex) {
       lastCheckpointIndex = currentCp;
-      checkpointTimer = Math.min(45, checkpointTimer + trackData.def.checkpointTime * 0.52);
+      const cpBonus = Math.max(22, Math.round(cpLen / 25));
+      checkpointTimer = Math.min(60, checkpointTimer + cpBonus);
+      if (playerRacer.s < trackData.totalLength * TOTAL_LAPS) {
+        flashBanner(`+${cpBonus}s CHECKPOINT!`, '#38ef7d');
+      }
     }
 
     if (playerRacer.s >= trackData.totalLength * TOTAL_LAPS) {
