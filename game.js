@@ -1,14 +1,14 @@
-// HK Retro Racer (v09) — Auto-Scaled Fair Checkpoint Timers, Solid Collisions & Overtaking AI
+// HK Retro Racer (v10) — Bulletproof Lap/Checkpoint Math, Solid Collisions & Overtaking AI
 
 (function () {
   const STORAGE_UNLOCK = 'hk_racer_v07_unlocked';
   const STORAGE_LB = 'hk_racer_v07_lb';
   const TOTAL_LAPS = 2;
 
-  // Update title to v09 automatically
-  document.title = 'HK Retro Racer (v09)';
+  // Update title to v10 automatically
+  document.title = 'HK Retro Racer (v10)';
   const h1 = document.querySelector('.title-block h1');
-  if (h1) h1.textContent = 'HK RETRO RACER (v09)';
+  if (h1) h1.textContent = 'HK RETRO RACER (v10)';
 
   // ===== STATE =====
   let selectedTrackId = window.HK_TRACKS[0].id;
@@ -54,12 +54,12 @@
       else mode = 'night';
     }
     if (mode === 'morning') {
-      return { sky: 0x6db8f7, fog: 0x9bd2fa, amb: 0xffffff, ambInt: 0.82, sun: 0xfff8e7, sunInt: 0.98, isNight: false };
+      return { sky: 0x6db8f7, fog: 0x9bd2fa, amb: 0xffffff, ambInt: 0.85, sun: 0xfff8e7, sunInt: 0.98, isNight: false };
     }
     if (mode === 'sunset') {
-      return { sky: 0xd96b43, fog: 0xc86452, amb: 0xffccb3, ambInt: 0.66, sun: 0xff9f43, sunInt: 0.92, isNight: false };
+      return { sky: 0xd96b43, fog: 0xc86452, amb: 0xffccb3, ambInt: 0.68, sun: 0xff9f43, sunInt: 0.94, isNight: false };
     }
-    return { sky: 0x081124, fog: 0x0d1b36, amb: 0x5c7899, ambInt: 0.6, sun: 0x82ccdd, sunInt: 0.72, isNight: true };
+    return { sky: 0x071022, fog: 0x0c1830, amb: 0x647fa6, ambInt: 0.65, sun: 0x82ccdd, sunInt: 0.75, isNight: true };
   }
 
   // ===== LEADERBOARD HELPERS =====
@@ -301,7 +301,7 @@
         vehicle: v,
         mesh,
         s: startS,
-        lap: -1,
+        prevLocalS: wrappedLocalS,
         segIdx: startSegIdx,
         lat: startLat,
         worldX: wx,
@@ -326,7 +326,6 @@
     racePhase = 'countdown';
     countdownTimer = 3.2;
     raceTime = 0;
-    // Auto-scale starting checkpoint timer to actual track length so longer circuits are always fair
     checkpointTimer = Math.max(42, Math.round(trackData.totalLength / 42));
     lastCheckpointIndex = 0;
     nextTrackIdToPlay = null;
@@ -387,9 +386,9 @@
     });
 
     const maxLat = trackData.roadHalfWidth - 1.3;
-    const N = trackData.pts.length;
+    const totalLen = trackData.totalLength;
 
-    // 1. PLAYER: TRUE FREE-STEERING PHYSICS
+    // 1. PLAYER: TRUE FREE-STEERING + CONTINUOUS DELTA-S PROGRESS (NO PHANTOM LAPS!)
     {
       const r = playerRacer;
       const v = r.vehicle;
@@ -415,14 +414,14 @@
       r.worldZ += Math.cos(r.heading) * r.speed * dt;
       r.wobble *= Math.pow(0.02, dt);
 
-      const prevSeg = r.segIdx;
       const proj = projectToTrack(r.worldX, r.worldZ, r.segIdx);
-      if (prevSeg > N * 0.75 && proj.segIdx < N * 0.25) r.lap += 1;
-      else if (prevSeg < N * 0.25 && proj.segIdx > N * 0.75) r.lap -= 1;
-
+      let ds = proj.localS - r.prevLocalS;
+      if (ds < -totalLen * 0.5) ds += totalLen;
+      else if (ds > totalLen * 0.5) ds -= totalLen;
+      r.s += ds;
+      r.prevLocalS = proj.localS;
       r.segIdx = proj.segIdx;
       r.lat = proj.lat;
-      r.s = r.lap * trackData.totalLength + proj.localS;
       r.sample = proj;
 
       if (Math.abs(r.lat) > maxLat) {
@@ -464,7 +463,7 @@
       });
 
       trams.forEach(tr => {
-        const ds = ((tr.s - r.s) + trackData.totalLength) % trackData.totalLength;
+        const ds = ((tr.s - r.s) + totalLen) % totalLen;
         if (ds > 2 && ds < 42 && Math.abs(tr.lat - r.lat) < 3.2) {
           desiredLane = tr.lat > 0 ? -3.6 : 3.6;
         }
@@ -482,7 +481,7 @@
       r.worldZ = sp.pos.z + sp.right.z * r.lat;
       r.heading = Math.atan2(sp.tan.x, sp.tan.z);
 
-      if (!r.finished && r.s >= trackData.totalLength * TOTAL_LAPS) {
+      if (!r.finished && r.s >= totalLen * TOTAL_LAPS) {
         r.finished = true;
       }
     });
@@ -513,6 +512,7 @@
               a.worldX += a.sample.tan.x * dirS * pushS * aShare;
               a.worldZ += a.sample.tan.z * dirS * pushS * aShare;
               a.s += dirS * pushS * aShare;
+              a.prevLocalS = ((a.prevLocalS + dirS * pushS * aShare) % totalLen + totalLen) % totalLen;
             } else {
               a.s += dirS * pushS * aShare;
             }
@@ -520,6 +520,7 @@
               b.worldX -= b.sample.tan.x * dirS * pushS * bShare;
               b.worldZ -= b.sample.tan.z * dirS * pushS * bShare;
               b.s -= dirS * pushS * bShare;
+              b.prevLocalS = ((b.prevLocalS - dirS * pushS * bShare) % totalLen + totalLen) % totalLen;
             } else {
               b.s -= dirS * pushS * bShare;
             }
@@ -568,10 +569,10 @@
     // 4. SOLID DING DING TRAM COLLISIONS
     racers.forEach(r => {
       trams.forEach(tr => {
-        const localS = ((r.s % trackData.totalLength) + trackData.totalLength) % trackData.totalLength;
+        const localS = ((r.s % totalLen) + totalLen) % totalLen;
         let ds = localS - tr.s;
-        if (ds > trackData.totalLength * 0.5) ds -= trackData.totalLength;
-        if (ds < -trackData.totalLength * 0.5) ds += trackData.totalLength;
+        if (ds > totalLen * 0.5) ds -= totalLen;
+        if (ds < -totalLen * 0.5) ds += totalLen;
         const dl = r.lat - tr.lat;
         const minL = r.vehicle.length * 0.5 + tr.halfL;
         const minW = r.vehicle.width * 0.5 + tr.halfW;
@@ -598,19 +599,19 @@
       r.mesh.rotation.y = r.heading + r.wobble;
     });
 
-    // 5. AUTO-SCALED CHECKPOINTS & FINISH
-    const cpLen = trackData.totalLength / 3;
-    const currentCp = Math.floor(Math.max(0, playerRacer.s) / cpLen);
-    if (currentCp > lastCheckpointIndex) {
-      lastCheckpointIndex = currentCp;
-      const cpBonus = Math.max(22, Math.round(cpLen / 25));
-      checkpointTimer = Math.min(60, checkpointTimer + cpBonus);
-      if (playerRacer.s < trackData.totalLength * TOTAL_LAPS) {
+    // 5. AUTO-SCALED CHECKPOINTS & FINISH (ZERO FALSE TRIGGERS)
+    if (playerRacer.s > 0) {
+      const cpLen = totalLen / 3;
+      const currentCp = Math.floor(playerRacer.s / cpLen);
+      if (currentCp > lastCheckpointIndex && currentCp < TOTAL_LAPS * 3) {
+        lastCheckpointIndex = currentCp;
+        const cpBonus = Math.max(22, Math.round(cpLen / 25));
+        checkpointTimer = Math.min(60, checkpointTimer + cpBonus);
         flashBanner(`+${cpBonus}s CHECKPOINT!`, '#38ef7d');
       }
     }
 
-    if (playerRacer.s >= trackData.totalLength * TOTAL_LAPS) {
+    if (playerRacer.s >= totalLen * TOTAL_LAPS) {
       finishRace(true);
     } else if (checkpointTimer <= 0) {
       checkpointTimer = 0;
