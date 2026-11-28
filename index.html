@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>HK Retro Racer (v06)</title>
+  <style>
+    :root {
+      --bg-dark: #0b1020;
+      --panel: rgba(12, 18, 34, 0.86);
+      --border: rgba(255, 255, 255, 0.16);
+      --accent: #00e5ff;
+      --gold: #ffcc33;
+      --danger: #ff4757;
+      --hk-green: #0a7d4f;
+      --text: #f4f7ff;
+      --muted: #9aa8c7;
+    }
+    * { box-sizing: border-box; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%;
+      overflow: hidden; background: var(--bg-dark); color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+    #game-canvas {
+      position: fixed; inset: 0; width: 100%; height: 100%; display: block; z-index: 1;
+    }
+
+    /* ===== MENU OVERLAY ===== */
+    #menu-overlay {
+      position: fixed; inset: 0; z-index: 20;
+      background: radial-gradient(circle at 50% 15%, rgba(20, 42, 82, 0.92), rgba(7, 11, 22, 0.97));
+      overflow-y: auto; -webkit-overflow-scrolling: touch;
+      padding: 16px;
+      display: flex; justify-content: center; align-items: flex-start;
+    }
+    #menu-overlay.hidden { display: none; }
+    .menu-shell {
+      width: 100%; max-width: 980px;
+      display: flex; flex-direction: column; gap: 14px;
+      padding-bottom: 28px;
+    }
+    .menu-header {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px;
+      background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 14px 18px;
+    }
+    .title-block h1 {
+      margin: 0; font-size: clamp(20px, 4vw, 30px); letter-spacing: 1.5px;
+      background: linear-gradient(90deg, #00e5ff, #ffcc33);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    }
+    .title-block p { margin: 2px 0 0; font-size: 12px; color: var(--muted); }
+    .time-bar { display: flex; gap: 6px; flex-wrap: wrap; }
+    .pill-btn {
+      background: rgba(255,255,255,0.08); color: var(--text); border: 1px solid var(--border);
+      border-radius: 999px; padding: 6px 12px; font-size: 12px; font-weight: 600; cursor: pointer;
+    }
+    .pill-btn.active { background: var(--accent); color: #05131f; border-color: var(--accent); }
+
+    .menu-grid {
+      display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 14px;
+    }
+    @media (max-width: 780px) {
+      .menu-grid { grid-template-columns: 1fr; }
+    }
+    .card {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 14px;
+    }
+    .card-head {
+      display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;
+    }
+    .card-head h2 { margin: 0; font-size: 14px; letter-spacing: 1px; text-transform: uppercase; color: var(--accent); }
+    .demo-btn {
+      background: transparent; border: 1px dashed rgba(255,204,51,0.5); color: var(--gold);
+      border-radius: 8px; padding: 4px 8px; font-size: 11px; cursor: pointer;
+    }
+
+    /* Track List */
+    .track-list { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    @media (max-width: 520px) { .track-list { grid-template-columns: 1fr; } }
+    .track-card {
+      background: rgba(255,255,255,0.05); border: 1.5px solid var(--border);
+      border-radius: 11px; padding: 11px; cursor: pointer; transition: 0.15s;
+      display: flex; flex-direction: column; gap: 4px;
+    }
+    .track-card.selected { border-color: var(--accent); background: rgba(0,229,255,0.12); }
+    .track-card.locked { opacity: 0.48; cursor: not-allowed; }
+    .track-top { display: flex; justify-content: space-between; align-items: center; font-size: 12px; }
+    .stars { color: var(--gold); letter-spacing: 1px; font-weight: 700; }
+    .track-name { font-size: 14px; font-weight: 700; }
+    .track-sub { font-size: 11px; color: var(--muted); line-height: 1.35; }
+    .track-best { font-size: 11px; color: #7ef7c5; margin-top: 2px; }
+
+    /* Garage */
+    #garage-preview {
+      width: 100%; height: 165px; border-radius: 10px; overflow: hidden;
+      background: radial-gradient(circle at 50% 60%, #1c2e54, #0a1020);
+      border: 1px solid var(--border); margin-bottom: 10px;
+    }
+    .vehicle-strip {
+      display: flex; gap: 6px; overflow-x: auto; padding-bottom: 6px; margin-bottom: 8px;
+    }
+    .veh-chip {
+      flex: 0 0 auto; background: rgba(255,255,255,0.06); border: 1.5px solid var(--border);
+      border-radius: 9px; padding: 6px 10px; font-size: 12px; color: var(--text); cursor: pointer;
+      white-space: nowrap;
+    }
+    .veh-chip.selected { border-color: var(--gold); background: rgba(255,204,51,0.16); color: #fff; }
+    .stat-row { display: flex; align-items: center; gap: 8px; margin: 5px 0; font-size: 12px; }
+    .stat-label { width: 82px; color: var(--muted); }
+    .stat-track { flex: 1; height: 8px; background: rgba(255,255,255,0.1); border-radius: 99px; overflow: hidden; }
+    .stat-fill { height: 100%; background: linear-gradient(90deg, #00e5ff, #38ef7d); border-radius: 99px; transition: width 0.2s; }
+    .stat-val { width: 26px; text-align: right; font-weight: 700; font-size: 11px; }
+    .veh-note { font-size: 11px; color: var(--muted); margin-top: 6px; min-height: 28px; }
+
+    .menu-footer {
+      display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between;
+    }
+    .start-btn {
+      flex: 1; min-width: 220px;
+      background: linear-gradient(90deg, #00e5ff, #00c896);
+      color: #04131c; border: none; border-radius: 12px;
+      padding: 14px 20px; font-size: 17px; font-weight: 800; letter-spacing: 1px;
+      cursor: pointer; box-shadow: 0 6px 22px rgba(0, 229, 255, 0.35);
+    }
+    .lb-btn {
+      background: rgba(255,255,255,0.09); color: var(--text); border: 1px solid var(--border);
+      border-radius: 12px; padding: 14px 18px; font-size: 14px; font-weight: 700; cursor: pointer;
+    }
+
+    /* ===== IN-GAME HUD ===== */
+    #hud {
+      position: fixed; inset: 0; z-index: 10; pointer-events: none;
+      display: none;
+    }
+    #hud.active { display: block; }
+
+    /* Top bar: fits cleanly on narrow phones */
+    .hud-top {
+      position: absolute; top: 8px; left: 8px; right: 8px;
+      display: flex; justify-content: space-between; align-items: flex-start; gap: 6px;
+    }
+    #radar-wrap {
+      width: 92px; height: 92px; border-radius: 12px;
+      background: rgba(8, 14, 28, 0.78); border: 1.5px solid rgba(0,229,255,0.55);
+      overflow: hidden; flex-shrink: 0; position: relative;
+    }
+    #radar-canvas { width: 100%; height: 100%; display: block; }
+    .radar-tag {
+      position: absolute; top: 2px; left: 5px; font-size: 8px; font-weight: 800;
+      color: var(--accent); letter-spacing: 0.6px;
+    }
+
+    .hud-right-col {
+      flex: 1; max-width: 340px; display: flex; flex-direction: column; gap: 5px; align-items: flex-end;
+    }
+    .hud-stats-row {
+      width: 100%; display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px;
+    }
+    .hud-box {
+      background: rgba(8, 14, 28, 0.78); border: 1px solid var(--border);
+      border-radius: 9px; padding: 4px 6px; text-align: center;
+    }
+    .hud-box .lbl { font-size: 9px; color: var(--muted); letter-spacing: 0.5px; }
+    .hud-box .val { font-size: 16px; font-weight: 800; line-height: 1.15; }
+    #hud-timer.low { color: var(--danger); }
+
+    /* Single slim corner + district pill */
+    #info-pill {
+      width: 100%; background: rgba(10, 125, 79, 0.9); border: 1px solid rgba(255,255,255,0.45);
+      border-radius: 9px; padding: 5px 9px;
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+      font-size: 11px; font-weight: 700; white-space: nowrap; overflow: hidden;
+    }
+    #info-pill.warn { background: rgba(204, 51, 51, 0.92); }
+    #district-text { overflow: hidden; text-overflow: ellipsis; }
+    #corner-text { color: #ffe66d; flex-shrink: 0; }
+
+    /* Pause / Menu button */
+    #quit-btn {
+      pointer-events: auto; position: absolute; top: 106px; left: 8px;
+      background: rgba(8, 14, 28, 0.72); color: var(--text); border: 1px solid var(--border);
+      border-radius: 8px; padding: 4px 9px; font-size: 11px; font-weight: 700; cursor: pointer;
+    }
+
+    /* Countdown */
+    #countdown {
+      position: absolute; top: 34%; left: 50%; transform: translate(-50%, -50%);
+      font-size: clamp(46px, 12vw, 84px); font-weight: 900; letter-spacing: 3px;
+      text-shadow: 0 4px 24px rgba(0,0,0,0.85); color: #ffcc33;
+      display: none;
+    }
+
+    /* Touch controls (bottom, leaving center 70% clear) */
+    #touch-controls {
+      position: absolute; left: 8px; right: 8px; bottom: 34px;
+      display: none; justify-content: space-between; align-items: flex-end;
+      pointer-events: none;
+    }
+    body.touch-mode #touch-controls { display: flex; }
+    .touch-group { display: flex; gap: 8px; pointer-events: auto; align-items: flex-end; }
+    .t-btn {
+      width: 64px; height: 56px; border-radius: 13px;
+      background: rgba(12, 18, 34, 0.72); border: 1.5px solid rgba(255,255,255,0.28);
+      color: #fff; font-size: 12px; font-weight: 800;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      touch-action: none;
+    }
+    .t-btn.active { background: rgba(0, 229, 255, 0.45); border-color: var(--accent); }
+    .t-btn.gas { background: rgba(10, 145, 92, 0.78); border-color: #38ef7d; }
+    .t-btn.brake { background: rgba(180, 35, 55, 0.78); border-color: #ff6b81; }
+    .t-btn.auto { width: 50px; height: 34px; font-size: 9px; margin-bottom: 4px; }
+    .t-btn.auto.on { background: rgba(255, 204, 51, 0.85); color: #111; border-color: #ffcc33; }
+
+    /* Ultra-slim 1-line speed / RPM / progress bar at very bottom edge */
+    #bottom-strip {
+      position: absolute; left: 8px; right: 8px; bottom: 6px; height: 22px;
+      background: rgba(8, 14, 28, 0.84); border: 1px solid var(--border);
+      border-radius: 7px; padding: 0 8px;
+      display: flex; align-items: center; gap: 8px; font-size: 11px; font-weight: 800;
+    }
+    #hud-speed { color: var(--accent); min-width: 70px; }
+    #hud-veh { color: var(--gold); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 110px; font-size: 10px; }
+    .rpm-bar { flex: 1; height: 7px; background: rgba(255,255,255,0.12); border-radius: 99px; overflow: hidden; }
+    #rpm-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #00e5ff, #38ef7d, #ffcc33, #ff4757); }
+    #hud-prog { color: var(--muted); min-width: 34px; text-align: right; font-size: 10px; }
+
+    /* ===== MODALS (Finish / Leaderboard) ===== */
+    .modal-bg {
+      position: fixed; inset: 0; z-index: 30; background: rgba(5, 8, 18, 0.82);
+      display: none; justify-content: center; align-items: center; padding: 16px;
+    }
+    .modal-bg.open { display: flex; }
+    .modal-card {
+      width: 100%; max-width: 420px; background: #10182d; border: 1px solid var(--border);
+      border-radius: 16px; padding: 20px; text-align: center;
+    }
+    .modal-card h2 { margin: 0 0 8px; color: var(--gold); }
+    .modal-card p { margin: 6px 0; color: var(--muted); font-size: 14px; }
+    .initials-row { display: flex; justify-content: center; gap: 8px; margin: 12px 0; }
+    .initials-row input {
+      width: 96px; text-align: center; font-size: 20px; font-weight: 800; text-transform: uppercase;
+      background: rgba(255,255,255,0.08); color: #fff; border: 1.5px solid var(--accent);
+      border-radius: 9px; padding: 6px;
+    }
+    .modal-actions { display: flex; gap: 10px; margin-top: 14px; }
+    .modal-actions button {
+      flex: 1; padding: 11px; border-radius: 10px; border: none; font-weight: 800; cursor: pointer;
+    }
+    .btn-primary { background: var(--accent); color: #05131f; }
+    .btn-secondary { background: rgba(255,255,255,0.12); color: #fff; }
+    .lb-table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 13px; }
+    .lb-table th, .lb-table td { padding: 6px; border-bottom: 1px solid rgba(255,255,255,0.08); text-align: left; }
+    .lb-table th { color: var(--muted); font-size: 11px; }
+  </style>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+
+  <!-- MAIN MENU -->
+  <div id="menu-overlay">
+    <div class="menu-shell">
+      <div class="menu-header">
+        <div class="title-block">
+          <h1>HK RETRO RACER (v06)</h1>
+          <p>Tier 1 Hong Kong Street Tour • 7 Balanced HK Vehicles • 2 Laps</p>
+        </div>
+        <div class="time-bar" id="time-bar">
+          <button class="pill-btn active" data-time="auto">Auto Sky</button>
+          <button class="pill-btn" data-time="morning">Morning</button>
+          <button class="pill-btn" data-time="sunset">Sunset</button>
+          <button class="pill-btn" data-time="night">Night</button>
+        </div>
+      </div>
+
+      <div class="menu-grid">
+        <div class="card">
+          <div class="card-head">
+            <h2>1. Select Tier 1 Circuit (★ to ★★★★)</h2>
+            <button class="demo-btn" id="unlock-all-btn">Unlock All (Demo)</button>
+          </div>
+          <div class="track-list" id="track-list"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h2>2. HK Garage (Balanced Stats)</h2>
+          </div>
+          <div id="garage-preview"></div>
+          <div class="vehicle-strip" id="vehicle-strip"></div>
+          <div class="stat-row">
+            <span class="stat-label">Top Speed</span>
+            <div class="stat-track"><div class="stat-fill" id="stat-speed"></div></div>
+            <span class="stat-val" id="val-speed">0</span>
+          </div>
+          <div class="stat-row">
+            <span class="stat-label">Acceleration</span>
+            <div class="stat-track"><div class="stat-fill" id="stat-accel"></div></div>
+            <span class="stat-val" id="val-accel">0</span>
+          </div>
+          <div class="stat-row">
+            <span class="stat-label">Handling</span>
+            <div class="stat-track"><div class="stat-fill" id="stat-handle"></div></div>
+            <span class="stat-val" id="val-handle">0</span>
+          </div>
+          <div class="veh-note" id="veh-note"></div>
+        </div>
+      </div>
+
+      <div class="menu-footer">
+        <button class="start-btn" id="start-race-btn">START RACE ▶</button>
+        <button class="lb-btn" id="open-lb-btn">🏆 Track Top 5</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- IN-GAME HUD -->
+  <div id="hud">
+    <div class="hud-top">
+      <div id="radar-wrap">
+        <span class="radar-tag">GPS</span>
+        <canvas id="radar-canvas" width="120" height="120"></canvas>
+      </div>
+      <div class="hud-right-col">
+        <div class="hud-stats-row">
+          <div class="hud-box"><div class="lbl">POS</div><div class="val" id="hud-pos">8/8</div></div>
+          <div class="hud-box"><div class="lbl">CHECKPOINT</div><div class="val" id="hud-timer">35.0</div></div>
+          <div class="hud-box"><div class="lbl">LAP</div><div class="val" id="hud-lap">1/2</div></div>
+        </div>
+        <div id="info-pill">
+          <span id="district-text">HONG KONG</span>
+          <span id="corner-text">STRAIGHT</span>
+        </div>
+      </div>
+    </div>
+
+    <button id="quit-btn">✕ MENU</button>
+    <div id="countdown">3</div>
+
+    <div id="touch-controls">
+      <div class="touch-group">
+        <button class="t-btn" id="btn-left">◀<br>LEFT</button>
+        <button class="t-btn" id="btn-right">▶<br>RIGHT</button>
+      </div>
+      <div class="touch-group">
+        <button class="t-btn auto" id="btn-auto">AUTO<br>GAS</button>
+        <button class="t-btn brake" id="btn-brake">▼<br>BRAKE</button>
+        <button class="t-btn gas" id="btn-gas">▲<br>GAS</button>
+      </div>
+    </div>
+
+    <div id="bottom-strip">
+      <span id="hud-speed">0 KM/H</span>
+      <span id="hud-veh">RED TAXI</span>
+      <div class="rpm-bar"><div id="rpm-fill"></div></div>
+      <span id="hud-prog">0%</span>
+    </div>
+  </div>
+
+  <!-- FINISH MODAL -->
+  <div class="modal-bg" id="finish-modal">
+    <div class="modal-card">
+      <h2 id="finish-title">RACE COMPLETE!</h2>
+      <p id="finish-summary"></p>
+      <p id="finish-unlock" style="color:#38ef7d;font-weight:700;"></p>
+      <div class="initials-row" id="initials-wrap">
+        <input id="initials-input" maxlength="3" placeholder="HKG" value="HKG" />
+        <button class="btn-primary" id="save-score-btn" style="padding:0 14px;border-radius:9px;border:none;font-weight:800;cursor:pointer;">SAVE</button>
+      </div>
+      <div class="modal-actions">
+        <button class="btn-secondary" id="finish-menu-btn">MENU</button>
+        <button class="btn-primary" id="finish-retry-btn">RACE AGAIN</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- LEADERBOARD MODAL -->
+  <div class="modal-bg" id="lb-modal">
+    <div class="modal-card">
+      <h2 id="lb-title">TOP 5 TIMES</h2>
+      <table class="lb-table">
+        <thead><tr><th>#</th><th>NAME</th><th>VEHICLE</th><th>TIME</th></tr></thead>
+        <tbody id="lb-body"></tbody>
+      </table>
+      <div class="modal-actions">
+        <button class="btn-primary" id="close-lb-btn">CLOSE</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="cars.js"></script>
+  <script src="tracks-tier1.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>
