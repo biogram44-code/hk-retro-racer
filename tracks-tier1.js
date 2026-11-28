@@ -1,4 +1,4 @@
-// HK Retro Racer (v08) — Solid Asphalt Road Deck, Streetlamps & Close-Up HK Landmarks
+// HK Retro Racer (v10) — Path A Scenery Upgrade: Textured HK Facades, Glowing Neon & Hero Landmarks
 
 window.HK_TRACKS = [
   {
@@ -158,7 +158,7 @@ window.buildTrackData = function (trackDef) {
   };
 };
 
-// ===== CANVAS SIGN TEXTURE HELPER =====
+// ===== PROCEDURAL HK TEXTURE GENERATORS (FAST & DETAILED) =====
 function makeSignMaterial(bgColor, borderColor, line1, line2, textColor) {
   const c = document.createElement('canvas');
   c.width = 512;
@@ -181,6 +181,118 @@ function makeSignMaterial(bgColor, borderColor, line1, line2, textColor) {
   return new THREE.MeshBasicMaterial({ map: tex });
 }
 
+function makeFacadeMaterial(style, isNight, baseHex) {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 512;
+  const ctx = c.getContext('2d');
+
+  // Base wall color
+  ctx.fillStyle = baseHex || (isNight ? '#1b263b' : '#7b8fa6');
+  ctx.fillRect(0, 0, 256, 512);
+
+  if (style === 'glass') {
+    // Modern HK glass curtain wall
+    const grad = ctx.createLinearGradient(0, 0, 256, 512);
+    grad.addColorStop(0, isNight ? '#0f2038' : '#4a7ba7');
+    grad.addColorStop(0.5, isNight ? '#183252' : '#7fb3d5');
+    grad.addColorStop(1, isNight ? '#0d1b2e' : '#3a6085');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 256, 512);
+
+    for (let y = 8; y < 490; y += 18) {
+      for (let x = 8; x < 248; x += 24) {
+        const lit = isNight ? (Math.sin(x * 13 + y * 7) > -0.15) : (Math.sin(x * 13 + y * 7) > 0.45);
+        ctx.fillStyle = lit
+          ? (isNight ? (y % 36 === 8 ? '#a8ecff' : '#ffeaa7') : '#d6eaf8')
+          : (isNight ? '#0b1626' : '#2e5173');
+        ctx.fillRect(x, y, 18, 12);
+      }
+    }
+    // Vertical steel mullions
+    ctx.fillStyle = 'rgba(255,255,255,0.18)';
+    for (let x = 0; x < 256; x += 48) ctx.fillRect(x, 0, 3, 512);
+  } else if (style === 'monster' || style === 'residential') {
+    // Dense HK apartment grid with AC boxes & warm lit windows
+    for (let y = 10; y < 455; y += 16) {
+      // Floor concrete ledge
+      ctx.fillStyle = 'rgba(0,0,0,0.22)';
+      ctx.fillRect(0, y + 12, 256, 3);
+      for (let x = 6; x < 248; x += 18) {
+        const seed = Math.sin(x * 19.3 + y * 11.7);
+        if (isNight) {
+          ctx.fillStyle = seed > 0.1 ? '#ffd97d' : (seed > -0.35 ? '#7ec8e3' : '#161f2e');
+        } else {
+          ctx.fillStyle = seed > 0.3 ? '#d0e2f2' : '#2c3a4f';
+        }
+        ctx.fillRect(x, y, 12, 10);
+        // Tiny AC unit box
+        ctx.fillStyle = '#cbd5e1';
+        ctx.fillRect(x + 9, y + 7, 4, 4);
+      }
+    }
+    // Bright street-level HK shopfront podium
+    ctx.fillStyle = '#1e293b';
+    ctx.fillRect(0, 462, 256, 50);
+    const shopCols = ['#ff5252', '#ffca28', '#26c6da', '#66bb6a'];
+    for (let i = 0; i < 4; i++) {
+      ctx.fillStyle = shopCols[i];
+      ctx.fillRect(8 + i * 62, 468, 54, 14);
+      ctx.fillStyle = '#fff8dc';
+      ctx.fillRect(10 + i * 62, 486, 50, 22);
+    }
+  } else if (style === 'boc') {
+    // Bank of China diagonal X-frame glass
+    ctx.fillStyle = isNight ? '#11253e' : '#5382a8';
+    ctx.fillRect(0, 0, 256, 512);
+    for (let y = 10; y < 500; y += 16) {
+      ctx.fillStyle = isNight ? 'rgba(140, 220, 255, 0.35)' : 'rgba(220, 240, 255, 0.4)';
+      ctx.fillRect(8, y, 240, 6);
+    }
+    ctx.strokeStyle = isNight ? '#e0f4ff' : '#ffffff';
+    ctx.lineWidth = 10;
+    for (let y = 0; y < 512; y += 128) {
+      ctx.beginPath();
+      ctx.moveTo(0, y); ctx.lineTo(256, y + 128);
+      ctx.moveTo(256, y); ctx.lineTo(0, y + 128);
+      ctx.stroke();
+      ctx.strokeRect(4, y + 4, 248, 120);
+    }
+  } else if (style === 'mplus') {
+    // M+ Museum dark facade + giant LED display
+    ctx.fillStyle = '#141c26';
+    ctx.fillRect(0, 0, 256, 512);
+    ctx.fillStyle = '#00e5ff';
+    ctx.fillRect(16, 120, 224, 160);
+    ctx.fillStyle = '#0a121c';
+    ctx.font = 'bold 96px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('M+', 128, 232);
+  } else if (style === 'sogo') {
+    // Causeway Bay SOGO billboard facade
+    ctx.fillStyle = '#1b2432';
+    ctx.fillRect(0, 0, 256, 512);
+    ctx.fillStyle = '#e5203b';
+    ctx.fillRect(14, 40, 228, 180);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 64px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('SOGO', 128, 152);
+    ctx.fillStyle = '#ffcc33';
+    ctx.fillRect(14, 245, 228, 95);
+    ctx.fillStyle = '#111';
+    ctx.font = 'bold 42px sans-serif';
+    ctx.fillText('崇光百貨', 128, 308);
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  return isNight
+    ? new THREE.MeshBasicMaterial({ map: tex })
+    : new THREE.MeshLambertMaterial({ map: tex });
+}
+
 // ===== SCENERY & LANDMARK BUILDER =====
 window.buildTrackScene = function (scene, trackData, isNight) {
   const { def, pts, tangents, rights, totalLength, roadHalfWidth, sampleAt, isClearOfRoad } = trackData;
@@ -188,8 +300,16 @@ window.buildTrackScene = function (scene, trackData, isNight) {
   const startLights = [];
   const trams = [];
 
-  // 1. Harbour Water (below the road deck)
-  const waterMat = new THREE.MeshLambertMaterial({ color: isNight ? 0x061a2e : 0x156d9c });
+  // Shared cached textured materials (fast 60fps on mobile!)
+  const matGlassBlue = makeFacadeMaterial('glass', isNight, '#4a7ba7');
+  const matResWarm = makeFacadeMaterial('residential', isNight, isNight ? '#242b38' : '#c9b39b');
+  const matResCool = makeFacadeMaterial('residential', isNight, isNight ? '#1c2636' : '#a8bac9');
+  const matMonsterA = makeFacadeMaterial('monster', isNight, isNight ? '#2c2420' : '#d6a488');
+  const matMonsterB = makeFacadeMaterial('monster', isNight, isNight ? '#202b30' : '#9ab4c2');
+  const matRoof = new THREE.MeshLambertMaterial({ color: isNight ? 0x161d2b : 0x5c6878 });
+
+  // 1. Harbour Water
+  const waterMat = new THREE.MeshLambertMaterial({ color: isNight ? 0x06192e : 0x156d9c });
   const water = new THREE.Mesh(new THREE.PlaneGeometry(3600, 3600), waterMat);
   water.rotation.x = -Math.PI / 2;
   water.position.y = -3.2;
@@ -197,8 +317,8 @@ window.buildTrackScene = function (scene, trackData, isNight) {
 
   if (def.id === 'tst' || def.id === 'central') {
     const land = new THREE.Mesh(
-      new THREE.PlaneGeometry(1100, 1100),
-      new THREE.MeshLambertMaterial({ color: isNight ? 0x151924 : 0x454d59 })
+      new THREE.PlaneGeometry(1200, 1200),
+      new THREE.MeshLambertMaterial({ color: isNight ? 0x121722 : 0x454d59 })
     );
     land.rotation.x = -Math.PI / 2;
     land.position.set(100, -0.5, 250);
@@ -224,7 +344,6 @@ window.buildTrackScene = function (scene, trackData, isNight) {
     );
     const next = (i + 1) % N;
     const a = i * 2, b = i * 2 + 1, c = next * 2, d = next * 2 + 1;
-    // Correct upward-facing winding order
     indices.push(a, b, c, b, d, c);
   }
 
@@ -232,21 +351,15 @@ window.buildTrackScene = function (scene, trackData, isNight) {
   deckGeo.setAttribute('position', new THREE.Float32BufferAttribute(deckPositions, 3));
   deckGeo.setIndex(indices);
   deckGeo.computeVertexNormals();
-  scene.add(new THREE.Mesh(
-    deckGeo,
-    new THREE.MeshLambertMaterial({ color: 0x8b95a5, side: THREE.DoubleSide })
-  ));
+  scene.add(new THREE.Mesh(deckGeo, new THREE.MeshLambertMaterial({ color: 0x8b95a5, side: THREE.DoubleSide })));
 
   const roadGeo = new THREE.BufferGeometry();
   roadGeo.setAttribute('position', new THREE.Float32BufferAttribute(roadPositions, 3));
   roadGeo.setIndex(indices);
   roadGeo.computeVertexNormals();
-  scene.add(new THREE.Mesh(
-    roadGeo,
-    new THREE.MeshLambertMaterial({ color: isNight ? 0x1e222a : 0x2b303a, side: THREE.DoubleSide })
-  ));
+  scene.add(new THREE.Mesh(roadGeo, new THREE.MeshLambertMaterial({ color: isNight ? 0x1b2028 : 0x2a303a, side: THREE.DoubleSide })));
 
-  // 3. Guardrails, 3-Lane Markings, Streetlamps & Bridge Pillars
+  // 3. Guardrails, 3-Lane Markings, Streetlamps & Viaduct Piers
   const railMat = new THREE.MeshLambertMaterial({ color: 0xdbe2ea });
   const dashMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
   const yellowEdgeMat = new THREE.MeshBasicMaterial({ color: 0xffcc33 });
@@ -263,7 +376,6 @@ window.buildTrackScene = function (scene, trackData, isNight) {
     const segLen = p.distanceTo(pNext);
     const ang = Math.atan2(tangents[i].x, tangents[i].z);
 
-    // Outer guardrails + yellow shoulder lines
     [-1, 1].forEach(side => {
       const gx = p.x + r.x * side * (roadHalfWidth + 0.65);
       const gz = p.z + r.z * side * (roadHalfWidth + 0.65);
@@ -282,7 +394,6 @@ window.buildTrackScene = function (scene, trackData, isNight) {
       }
     });
 
-    // 3-Lane dashed white markings
     if (i % 2 === 0) {
       const laneOffset = roadHalfWidth / 3;
       [-laneOffset, laneOffset].forEach(off => {
@@ -293,7 +404,6 @@ window.buildTrackScene = function (scene, trackData, isNight) {
       });
     }
 
-    // Highway streetlamps every 12 segments
     if (i % 12 === 0) {
       const side = (i % 24 === 0) ? 1 : -1;
       const lx = p.x + r.x * side * (roadHalfWidth + 1.15);
@@ -307,7 +417,6 @@ window.buildTrackScene = function (scene, trackData, isNight) {
       scene.add(bulb);
     }
 
-    // Concrete viaduct piers into the sea for IEC & TKO
     if ((def.id === 'iec' || def.id === 'tko') && i % 10 === 0) {
       const pier = new THREE.Mesh(new THREE.BoxGeometry(roadHalfWidth * 1.4, 3.4, 1.8), pillarMat);
       pier.position.set(p.x, -1.8, p.z);
@@ -370,7 +479,7 @@ window.buildTrackScene = function (scene, trackData, isNight) {
     return true;
   }
 
-  function addHighwaySign(frac, line1, line2) {
+  function addHighwaySign(frac, line1, line2, bg, border, txt) {
     const sp = sampleAt(totalLength * frac);
     const g = new THREE.Group();
     g.position.copy(sp.pos);
@@ -381,105 +490,114 @@ window.buildTrackScene = function (scene, trackData, isNight) {
       g.add(p);
     });
     const board = new THREE.Mesh(
-      new THREE.BoxGeometry(11.5, 3.2, 0.45),
-      makeSignMaterial('#0a7d4f', '#ffffff', line1, line2, '#ffffff')
+      new THREE.BoxGeometry(12.2, 3.3, 0.45),
+      makeSignMaterial(bg || '#0a7d4f', border || '#ffffff', line1, line2, txt || '#ffffff')
     );
     board.position.set(0, 8.2, 0);
     g.add(board);
     scene.add(g);
   }
 
-  function makeTower(w, h, d, color, winColor) {
+  function makeTexturedTower(w, h, d, facadeMat) {
+    const mats = [facadeMat, facadeMat, matRoof, matRoof, facadeMat, facadeMat];
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mats);
+    m.position.y = h / 2;
+    return m;
+  }
+
+  function makeICC(x, z) {
     const g = new THREE.Group();
-    const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshLambertMaterial({ color }));
-    body.position.y = h / 2;
-    g.add(body);
-    if (isNight || winColor) {
-      const wMat = new THREE.MeshBasicMaterial({ color: winColor || 0xffe680 });
-      for (let y = 6; y < h - 4; y += 6.5) {
-        const band = new THREE.Mesh(new THREE.BoxGeometry(w + 0.3, 1.5, d + 0.3), wMat);
-        band.position.y = y;
-        g.add(band);
-      }
-    }
-    return g;
+    const base = makeTexturedTower(34, 150, 34, matGlassBlue);
+    g.add(base);
+    const upper = makeTexturedTower(28, 70, 28, matGlassBlue);
+    upper.position.y = 185;
+    g.add(upper);
+    const crown = new THREE.Mesh(
+      new THREE.BoxGeometry(30, 6, 30),
+      new THREE.MeshBasicMaterial({ color: 0x00e5ff })
+    );
+    crown.position.y = 222;
+    g.add(crown);
+    safePlace(g, x, 0, z, 34);
   }
 
   function makeStarFerry(x, z, rotY) {
     if (!isClearOfRoad(x, z, 20)) return;
     const f = new THREE.Group();
-    const hull = new THREE.Mesh(new THREE.BoxGeometry(5.8, 2.2, 17), new THREE.MeshLambertMaterial({ color: 0x0a7d4f }));
+    const hull = new THREE.Mesh(new THREE.BoxGeometry(6.0, 2.2, 18), new THREE.MeshLambertMaterial({ color: 0x0a7d4f }));
     hull.position.y = -1.8;
     f.add(hull);
-    const deck = new THREE.Mesh(new THREE.BoxGeometry(5.2, 2.5, 13.5), new THREE.MeshLambertMaterial({ color: 0xf8fafc }));
-    deck.position.y = 0.4;
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(5.4, 2.6, 14.5), new THREE.MeshLambertMaterial({ color: 0xf8fafc }));
+    deck.position.y = 0.5;
     f.add(deck);
+    const cabinGlow = new THREE.Mesh(new THREE.BoxGeometry(5.6, 1.0, 12.0), new THREE.MeshBasicMaterial({ color: 0xffe680 }));
+    cabinGlow.position.y = 0.6;
+    f.add(cabinGlow);
     f.position.set(x, 0, z);
     f.rotation.y = rotY;
     scene.add(f);
   }
 
   function makeHill(r, h, x, z) {
-    if (!isClearOfRoad(x, z, r + roadHalfWidth + 16)) return;
+    if (!isClearOfRoad(x, z, r + roadHalfWidth + 14)) return;
     const hill = new THREE.Mesh(
       new THREE.ConeGeometry(r, h, 7),
-      new THREE.MeshLambertMaterial({ color: isNight ? 0x102820 : 0x2b6e44 })
+      new THREE.MeshLambertMaterial({ color: isNight ? 0x0f2420 : 0x2b6e44 })
     );
     hill.position.set(x, h / 2 - 3, z);
     scene.add(hill);
   }
 
-  // ===== TRACK-SPECIFIC UNMISTAKABLE LANDMARKS =====
+  // ===== TRACK-SPECIFIC UPGRADED LANDMARKS =====
   if (def.id === 'iec') {
-    addHighwaySign(0.14, '鰂魚涌 QUARRY BAY', '太古城 TAI KOO SHING');
-    addHighwaySign(0.46, '柴灣 CHAI WAN', '東區海底隧道 EHC');
+    addHighwaySign(0.13, '鰂魚涌 QUARRY BAY', '太古城 TAI KOO SHING');
+    addHighwaySign(0.45, '柴灣 CHAI WAN', '東區海底隧道 EHC');
     addHighwaySign(0.78, '銅鑼灣 CAUSEWAY BAY', '中環 CENTRAL');
 
-    // Quarry Bay Monster Building right beside the road
+    // 1. Iconic U-Shaped Quarry Bay "Monster Building" right beside the straightaway
     const mb = new THREE.Group();
-    const backWing = makeTower(52, 56, 12, 0xd9b89c, 0xffd166);
-    backWing.position.set(0, 0, -20);
+    const backWing = makeTexturedTower(56, 62, 12, matMonsterA);
+    backWing.position.set(0, 31, -20);
     mb.add(backWing);
-    const leftWing = makeTower(14, 54, 34, 0xc9967a, 0xffe680);
-    leftWing.position.set(-19, 0, 2);
+    const leftWing = makeTexturedTower(14, 58, 36, matMonsterB);
+    leftWing.position.set(-21, 29, 2);
     mb.add(leftWing);
-    const rightWing = makeTower(14, 54, 34, 0xa8bac7, 0xff9f43);
-    rightWing.position.set(19, 0, 2);
+    const rightWing = makeTexturedTower(14, 58, 36, matMonsterA);
+    rightWing.position.set(21, 29, 2);
     mb.add(rightWing);
-    const podium = new THREE.Mesh(new THREE.BoxGeometry(54, 7, 38), new THREE.MeshLambertMaterial({ color: 0x334155 }));
-    podium.position.set(0, 3.5, -2);
-    mb.add(podium);
-    safePlace(mb, 200, 0, -46, 22);
+    safePlace(mb, 185, 0, -40, 20);
 
-    // Towering Kowloon / ICC Skyline across Victoria Harbour
-    safePlace(makeTower(36, 220, 36, 0x7398c4, 0x00e5ff), 200, 0, 650, 36);
+    // 2. Towering Kowloon / ICC Skyline across Victoria Harbour
+    makeICC(200, 620);
     [
-      [75, 130, 620], [135, 155, 635], [270, 140, 640], [335, 120, 625], [395, 100, 605]
+      [75, 135, 595], [135, 160, 610], [268, 145, 615], [335, 125, 600], [395, 105, 585]
     ].forEach(([kx, kh, kz], idx) => {
-      safePlace(makeTower(26, kh, 26, idx % 2 === 0 ? 0x8ea4bd : 0x64748b, 0xffe680), kx, 0, kz, 32);
+      safePlace(makeTexturedTower(26, kh, 26, idx % 2 === 0 ? matGlassBlue : matResCool), kx, 0, kz, 30);
     });
 
-    makeHill(130, 145, 220, 820);
-    makeHill(105, 115, 360, 800);
-    makeHill(95, 105, 60, 790);
+    // Lion Rock ridge behind Kowloon
+    makeHill(135, 155, 220, 790);
+    makeHill(110, 120, 360, 770);
+    makeHill(100, 110, 60, 760);
 
     makeStarFerry(180, 260, 0.4);
     makeStarFerry(290, 330, -0.7);
     makeStarFerry(60, 310, 1.1);
 
-    for (let i = 0; i < N; i += 14) {
+    // Close-up North Point & Tai Koo Shing residential towers on HK Island side
+    for (let i = 0; i < N; i += 10) {
       const p = pts[i];
       const r = rights[i];
-      const bx = p.x - r.x * (roadHalfWidth + 28);
-      const bz = p.z - r.z * (roadHalfWidth + 28);
-      safePlace(makeTower(18, 44 + (i % 4) * 16, 18, 0xb8c2cc, 0xffe082), bx, 0, bz, roadHalfWidth + 16);
+      const bx = p.x - r.x * (roadHalfWidth + 22);
+      const bz = p.z - r.z * (roadHalfWidth + 22);
+      safePlace(makeTexturedTower(18, 46 + (i % 4) * 18, 18, i % 20 === 0 ? matResWarm : matResCool), bx, 0, bz, roadHalfWidth + 14);
     }
 
   } else if (def.id === 'tko') {
     addHighwaySign(0.12, '將軍澳跨灣連接路', 'TKO CROSS BAY LINK');
     addHighwaySign(0.68, '將藍隧道', 'TKO–LAM TIN TUNNEL');
 
-    // Iconic White Outward-Tilted Twin-Arch "Butterfly" Bridge cleanly OVER the road
+    // 1. Gleaming White Twin-Arch "Butterfly" Bridge cleanly OVER the road
     const archStartIdx = Math.floor(N * 0.22);
     const archSpan = 28;
     const whiteMat = new THREE.MeshLambertMaterial({ color: 0xf8fafc });
@@ -494,13 +612,13 @@ window.buildTrackScene = function (scene, trackData, isNight) {
       [-1, 1].forEach(side => {
         const px = p.x + r.x * side * (roadHalfWidth + 3.6);
         const pz = p.z + r.z * side * (roadHalfWidth + 3.6);
-        const rib = new THREE.Mesh(new THREE.BoxGeometry(1.6, 2.1, 5.6), whiteMat);
+        const rib = new THREE.Mesh(new THREE.BoxGeometry(1.7, 2.2, 5.8), whiteMat);
         rib.position.set(px + r.x * side * (archH * 0.16), archH, pz + r.z * side * (archH * 0.16));
         rib.rotation.y = ang;
         scene.add(rib);
 
-        if (k % 3 === 0) {
-          const cable = new THREE.Mesh(new THREE.BoxGeometry(0.32, archH, 0.32), whiteMat);
+        if (k % 2 === 0) {
+          const cable = new THREE.Mesh(new THREE.BoxGeometry(0.28, archH, 0.28), whiteMat);
           cable.position.set(px, archH / 2, pz);
           scene.add(cable);
         }
@@ -514,81 +632,101 @@ window.buildTrackScene = function (scene, trackData, isNight) {
       }
     }
 
-    // TKO-Lam Tin Tunnel Portal
+    // 2. TKO-Lam Tin Tunnel Portal with glowing interior strip
     const tun = sampleAt(totalLength * 0.80);
     const portal = new THREE.Group();
     portal.position.copy(tun.pos);
     portal.rotation.y = Math.atan2(tun.tan.x, tun.tan.z);
     const concMat = new THREE.MeshLambertMaterial({ color: 0x94a3b8 });
     [-1, 1].forEach(side => {
-      const wall = new THREE.Mesh(new THREE.BoxGeometry(3.4, 11.5, 18), concMat);
+      const wall = new THREE.Mesh(new THREE.BoxGeometry(3.4, 11.5, 22), concMat);
       wall.position.set(side * (roadHalfWidth + 2.5), 5.75, 0);
       portal.add(wall);
     });
-    const roof = new THREE.Mesh(new THREE.BoxGeometry((roadHalfWidth + 4.2) * 2, 2.6, 18), concMat);
+    const roof = new THREE.Mesh(new THREE.BoxGeometry((roadHalfWidth + 4.2) * 2, 2.6, 22), concMat);
     roof.position.set(0, 11.6, 0);
     portal.add(roof);
+    const strip = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.3, 20), new THREE.MeshBasicMaterial({ color: 0xffe680 }));
+    strip.position.set(0, 10.1, 0);
+    portal.add(strip);
     scene.add(portal);
 
-    // LOHAS Park Waterfront Towers + Junk Bay Hills
-    for (let i = 0; i < 8; i++) {
-      safePlace(makeTower(19, 76 + (i % 3) * 18, 19, 0xd8e2ec, 0xfff1a8), 360 + i * 26, 0, 545 - i * 18, 26);
+    // 3. LOHAS Park Waterfront Residential Towers
+    for (let i = 0; i < 9; i++) {
+      safePlace(
+        makeTexturedTower(20, 82 + (i % 3) * 20, 20, i % 2 === 0 ? matResCool : matGlassBlue),
+        355 + i * 24, 0, 530 - i * 18, 24
+      );
     }
     makeStarFerry(140, 260, 0.8);
     makeStarFerry(240, 180, -0.5);
-    makeHill(95, 110, -240, 320);
-    makeHill(85, 95, -210, 110);
+    makeHill(95, 110, -230, 320);
+    makeHill(85, 95, -200, 110);
 
   } else if (def.id === 'tst') {
+    // 1. Dense Nathan Road Overhanging Cantonese Neon Signs!
     const neonSigns = [
       ['#ff2e93', '茶餐廳', 'CAFE'],
       ['#00e5ff', '海鮮酒家', 'SEAFOOD'],
       ['#ffcc33', '押', 'PAWN'],
       ['#38ef7d', '賓館', 'HOTEL'],
-      ['#ff5722', '燒臘大王', 'BBQ']
+      ['#ff5722', '燒臘大王', 'BBQ'],
+      ['#c084fc', '藥房', 'PHARMACY']
     ];
-    for (let i = 4; i < 64; i += 8) {
+    for (let i = 4; i < 84; i += 6) {
       const p = pts[i];
       const r = rights[i];
       const ang = Math.atan2(tangents[i].x, tangents[i].z);
-      const side = (i % 16 === 4) ? 1 : -1;
-      const [col, t1, t2] = neonSigns[(i / 4) % neonSigns.length | 0];
+      const side = (i % 12 === 4) ? 1 : -1;
+      const [col, t1, t2] = neonSigns[(i / 6) % neonSigns.length | 0];
       const sign = new THREE.Mesh(
-        new THREE.BoxGeometry(8.2, 2.8, 0.55),
-        makeSignMaterial('#111827', col, t1, t2, col)
+        new THREE.BoxGeometry(8.6, 3.0, 0.55),
+        makeSignMaterial('#0f172a', col, t1, t2, col)
       );
-      sign.position.set(p.x + r.x * side * (roadHalfWidth - 1.2), 7.8 + (i % 3), p.z + r.z * side * (roadHalfWidth - 1.2));
+      sign.position.set(p.x + r.x * side * (roadHalfWidth - 1.5), 7.6 + (i % 3) * 1.1, p.z + r.z * side * (roadHalfWidth - 1.5));
       sign.rotation.y = ang;
       scene.add(sign);
     }
 
-    addHighwaySign(0.24, '廟街 TEMPLE ST', '佐敦 JORDAN');
+    // 2. Temple Street Traditional Red/Gold Archway
+    addHighwaySign(0.24, '廟街 TEMPLE ST', '佐敦 JORDAN', '#991b1b', '#ffcc33', '#ffcc33');
 
+    // 3. TST Clock Tower (red brick + white clock face + spire)
     const clock = new THREE.Group();
-    const brick = new THREE.Mesh(new THREE.BoxGeometry(6.5, 28, 6.5), new THREE.MeshLambertMaterial({ color: 0xa63a2b }));
-    brick.position.y = 14;
+    const brick = new THREE.Mesh(new THREE.BoxGeometry(7, 30, 7), new THREE.MeshLambertMaterial({ color: 0xa63a2b }));
+    brick.position.y = 15;
     clock.add(brick);
-    const spire = new THREE.Mesh(new THREE.ConeGeometry(3.4, 11, 4), new THREE.MeshLambertMaterial({ color: 0xf1f5f9 }));
-    spire.position.y = 33;
+    const dial = new THREE.Mesh(new THREE.BoxGeometry(7.3, 3.6, 3.6), new THREE.MeshBasicMaterial({ color: 0xfff8dc }));
+    dial.position.y = 25;
+    clock.add(dial);
+    const spire = new THREE.Mesh(new THREE.ConeGeometry(3.8, 12, 4), new THREE.MeshLambertMaterial({ color: 0xf1f5f9 }));
+    spire.position.y = 36;
     clock.add(spire);
-    safePlace(clock, -172, 0, 250, 22);
+    safePlace(clock, -168, 0, 250, 20);
 
+    // 4. Space Museum Geodesic Dome
     const dome = new THREE.Mesh(
-      new THREE.SphereGeometry(15, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2),
-      new THREE.MeshLambertMaterial({ color: 0xe2d5be })
+      new THREE.SphereGeometry(16, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2),
+      new THREE.MeshLambertMaterial({ color: 0xe6dac3 })
     );
-    safePlace(dome, -185, 0, 140, 26);
+    safePlace(dome, -182, 0, 140, 24);
 
-    safePlace(makeTower(28, 165, 28, 0x6b8fb8, 0x00e5ff), -110, 0, 525, 32);
-    safePlace(makeTower(42, 24, 11, 0x263238, 0x38ef7d), -35, 0, 530, 26);
+    // 5. West Kowloon M+ & ICC
+    const matMPlus = makeFacadeMaterial('mplus', isNight);
+    safePlace(makeTexturedTower(46, 30, 12, matMPlus), -35, 0, 520, 24);
+    makeICC(-115, 520);
 
-    for (let i = 0; i < N; i += 10) {
+    // 6. Close-up Textured Tong Lau along both sides of Nathan Rd
+    for (let i = 0; i < N; i += 8) {
       const p = pts[i];
       const r = rights[i];
       [-1, 1].forEach(side => {
-        const bx = p.x + r.x * side * (roadHalfWidth + 19);
-        const bz = p.z + r.z * side * (roadHalfWidth + 19);
-        safePlace(makeTower(15, 26 + (i % 4) * 11, 15, 0x9aa5b4, 0xffd166), bx, 0, bz, roadHalfWidth + 13);
+        const bx = p.x + r.x * side * (roadHalfWidth + 17);
+        const bz = p.z + r.z * side * (roadHalfWidth + 17);
+        safePlace(
+          makeTexturedTower(15, 28 + (i % 4) * 12, 15, side === 1 ? matMonsterA : matResWarm),
+          bx, 0, bz, roadHalfWidth + 11
+        );
       });
     }
 
@@ -596,57 +734,56 @@ window.buildTrackScene = function (scene, trackData, isNight) {
     addHighwaySign(0.24, '灣仔 WAN CHAI', '會展 HKCEC');
     addHighwaySign(0.52, '銅鑼灣 CAUSEWAY BAY', '維多利亞公園');
 
+    // 1. Bank of China Tower (stepped prisms + diagonal X-frame texture + twin spires)
+    const matBOC = makeFacadeMaterial('boc', isNight);
     const boc = new THREE.Group();
-    const glass = new THREE.MeshLambertMaterial({ color: 0x5c8ab5 });
-    const frame = new THREE.MeshBasicMaterial({ color: 0xe2f1ff });
-    const t1 = new THREE.Mesh(new THREE.BoxGeometry(20, 138, 20), glass);
-    t1.position.y = 69;
-    boc.add(t1);
-    for (let y = 20; y < 120; y += 26) {
-      const diag = new THREE.Mesh(new THREE.BoxGeometry(24, 1.5, 20.6), frame);
-      diag.position.y = y;
-      diag.rotation.z = Math.PI / 4;
-      boc.add(diag);
-      const diag2 = diag.clone();
-      diag2.rotation.z = -Math.PI / 4;
-      boc.add(diag2);
-    }
+    const b1 = makeTexturedTower(22, 150, 22, matBOC);
+    boc.add(b1);
+    const b2 = makeTexturedTower(14, 105, 14, matBOC);
+    b2.position.set(10, 52.5, 6);
+    boc.add(b2);
+    const frameMat = new THREE.MeshBasicMaterial({ color: 0xe2f1ff });
     [-4, 4].forEach(sx => {
-      const ant = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.7, 32, 6), frame);
-      ant.position.set(sx, 152, 0);
+      const ant = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.7, 36, 6), frameMat);
+      ant.position.set(sx, 168, 0);
       boc.add(ant);
     });
-    safePlace(boc, 80, 0, -50, 24);
+    safePlace(boc, 80, 0, -42, 22);
 
+    // 2. HSBC Main Building (textured glass + external steel exoskeleton)
     const hsbc = new THREE.Group();
-    const hBody = new THREE.Mesh(new THREE.BoxGeometry(28, 84, 18), new THREE.MeshLambertMaterial({ color: 0x94a3b8 }));
-    hBody.position.y = 42;
+    const hBody = makeTexturedTower(30, 88, 18, matGlassBlue);
     hsbc.add(hBody);
     const steelMat = new THREE.MeshLambertMaterial({ color: 0x475569 });
-    [-11, 0, 11].forEach(ox => {
-      const col = new THREE.Mesh(new THREE.BoxGeometry(2.0, 88, 19.5), steelMat);
-      col.position.set(ox, 44, 0);
+    [-12, 0, 12].forEach(ox => {
+      const col = new THREE.Mesh(new THREE.BoxGeometry(2.2, 92, 20), steelMat);
+      col.position.set(ox, 46, 0);
       hsbc.add(col);
     });
-    safePlace(hsbc, 12, 0, -48, 24);
+    safePlace(hsbc, 12, 0, -40, 22);
 
-    safePlace(makeTower(26, 165, 26, 0x87a8c7, 0xe0f7fa), -82, 0, -52, 28);
+    // 3. IFC Two
+    makeICC(-82, -45);
 
+    // 4. HKCEC Curved Wing Roof + Golden Bauhinia
     const hkcec = new THREE.Mesh(
-      new THREE.CylinderGeometry(22, 22, 42, 12, 1, false, 0, Math.PI),
+      new THREE.CylinderGeometry(22, 22, 44, 14, 1, false, 0, Math.PI),
       new THREE.MeshLambertMaterial({ color: 0xdbeafe })
     );
     hkcec.rotation.z = Math.PI / 2;
-    safePlace(hkcec, 435, 2, 230, 30);
+    safePlace(hkcec, 430, 2, 230, 28);
 
     const bauhinia = new THREE.Mesh(
-      new THREE.OctahedronGeometry(6.5, 0),
-      new THREE.MeshLambertMaterial({ color: 0xffcc00 })
+      new THREE.OctahedronGeometry(7.0, 0),
+      new THREE.MeshBasicMaterial({ color: 0xffcc00 })
     );
-    safePlace(bauhinia, 425, 8, 175, 20);
+    safePlace(bauhinia, 420, 8, 175, 18);
 
-    safePlace(makeTower(24, 38, 18, 0x1e293b, 0xff2e63), 245, 0, 445, 24);
+    // 5. Causeway Bay SOGO Glowing Facade
+    const matSogo = makeFacadeMaterial('sogo', isNight);
+    safePlace(makeTexturedTower(26, 44, 18, matSogo), 245, 0, 440, 22);
 
+    // 6. Central Overhead Footbridges
     [0.06, 0.88].forEach(frac => {
       const fb = sampleAt(totalLength * frac);
       const bridge = new THREE.Mesh(
@@ -658,14 +795,19 @@ window.buildTrackScene = function (scene, trackData, isNight) {
       scene.add(bridge);
     });
 
-    for (let i = 0; i < N; i += 12) {
+    // 7. Close-up Textured City Skyscrapers
+    for (let i = 0; i < N; i += 10) {
       const p = pts[i];
       const r = rights[i];
-      const bx = p.x + r.x * (roadHalfWidth + 20);
-      const bz = p.z + r.z * (roadHalfWidth + 20);
-      safePlace(makeTower(15, 38 + (i % 5) * 15, 15, 0x7c8ea3, 0xffe082), bx, 0, bz, roadHalfWidth + 14);
+      const bx = p.x + r.x * (roadHalfWidth + 18);
+      const bz = p.z + r.z * (roadHalfWidth + 18);
+      safePlace(
+        makeTexturedTower(16, 42 + (i % 5) * 18, 16, i % 20 === 0 ? matGlassBlue : matResCool),
+        bx, 0, bz, roadHalfWidth + 12
+      );
     }
 
+    // 8. 3 Live Solid Ding Ding Trams
     const tramColors = [0x0a7d4f, 0xd92626, 0x1e40af];
     [0.18, 0.52, 0.84].forEach((startFrac, idx) => {
       const tg = new THREE.Group();
