@@ -1,4 +1,4 @@
-// HK Retro Racer (v10) — Path A Scenery Upgrade: Textured HK Facades, Glowing Neon & Hero Landmarks
+// HK Retro Racer (v11) — Path A Scenery Fix: Full-Height Textured HK Facades, Shopfronts & Hero Landmarks
 
 window.HK_TRACKS = [
   {
@@ -158,7 +158,7 @@ window.buildTrackData = function (trackDef) {
   };
 };
 
-// ===== PROCEDURAL HK TEXTURE GENERATORS (FAST & DETAILED) =====
+// ===== PROCEDURAL HK TEXTURE GENERATORS =====
 function makeSignMaterial(bgColor, borderColor, line1, line2, textColor) {
   const c = document.createElement('canvas');
   c.width = 512;
@@ -187,12 +187,10 @@ function makeFacadeMaterial(style, isNight, baseHex) {
   c.height = 512;
   const ctx = c.getContext('2d');
 
-  // Base wall color
   ctx.fillStyle = baseHex || (isNight ? '#1b263b' : '#7b8fa6');
   ctx.fillRect(0, 0, 256, 512);
 
   if (style === 'glass') {
-    // Modern HK glass curtain wall
     const grad = ctx.createLinearGradient(0, 0, 256, 512);
     grad.addColorStop(0, isNight ? '#0f2038' : '#4a7ba7');
     grad.addColorStop(0.5, isNight ? '#183252' : '#7fb3d5');
@@ -209,13 +207,10 @@ function makeFacadeMaterial(style, isNight, baseHex) {
         ctx.fillRect(x, y, 18, 12);
       }
     }
-    // Vertical steel mullions
     ctx.fillStyle = 'rgba(255,255,255,0.18)';
     for (let x = 0; x < 256; x += 48) ctx.fillRect(x, 0, 3, 512);
   } else if (style === 'monster' || style === 'residential') {
-    // Dense HK apartment grid with AC boxes & warm lit windows
     for (let y = 10; y < 455; y += 16) {
-      // Floor concrete ledge
       ctx.fillStyle = 'rgba(0,0,0,0.22)';
       ctx.fillRect(0, y + 12, 256, 3);
       for (let x = 6; x < 248; x += 18) {
@@ -226,7 +221,6 @@ function makeFacadeMaterial(style, isNight, baseHex) {
           ctx.fillStyle = seed > 0.3 ? '#d0e2f2' : '#2c3a4f';
         }
         ctx.fillRect(x, y, 12, 10);
-        // Tiny AC unit box
         ctx.fillStyle = '#cbd5e1';
         ctx.fillRect(x + 9, y + 7, 4, 4);
       }
@@ -242,7 +236,6 @@ function makeFacadeMaterial(style, isNight, baseHex) {
       ctx.fillRect(10 + i * 62, 486, 50, 22);
     }
   } else if (style === 'boc') {
-    // Bank of China diagonal X-frame glass
     ctx.fillStyle = isNight ? '#11253e' : '#5382a8';
     ctx.fillRect(0, 0, 256, 512);
     for (let y = 10; y < 500; y += 16) {
@@ -259,7 +252,6 @@ function makeFacadeMaterial(style, isNight, baseHex) {
       ctx.strokeRect(4, y + 4, 248, 120);
     }
   } else if (style === 'mplus') {
-    // M+ Museum dark facade + giant LED display
     ctx.fillStyle = '#141c26';
     ctx.fillRect(0, 0, 256, 512);
     ctx.fillStyle = '#00e5ff';
@@ -269,7 +261,6 @@ function makeFacadeMaterial(style, isNight, baseHex) {
     ctx.textAlign = 'center';
     ctx.fillText('M+', 128, 232);
   } else if (style === 'sogo') {
-    // Causeway Bay SOGO billboard facade
     ctx.fillStyle = '#1b2432';
     ctx.fillRect(0, 0, 256, 512);
     ctx.fillStyle = '#e5203b';
@@ -300,7 +291,6 @@ window.buildTrackScene = function (scene, trackData, isNight) {
   const startLights = [];
   const trams = [];
 
-  // Shared cached textured materials (fast 60fps on mobile!)
   const matGlassBlue = makeFacadeMaterial('glass', isNight, '#4a7ba7');
   const matResWarm = makeFacadeMaterial('residential', isNight, isNight ? '#242b38' : '#c9b39b');
   const matResCool = makeFacadeMaterial('residential', isNight, isNight ? '#1c2636' : '#a8bac9');
@@ -474,7 +464,8 @@ window.buildTrackScene = function (scene, trackData, isNight) {
   // ===== SHARED HELPERS =====
   function safePlace(mesh, x, y, z, clearance) {
     if (!isClearOfRoad(x, z, clearance)) return false;
-    mesh.position.set(x, y, z);
+    // Preserve mesh's built-in y offset (e.g. h/2 for towers) so buildings sit cleanly above ground!
+    mesh.position.set(x, mesh.position.y + y, z);
     scene.add(mesh);
     return true;
   }
@@ -554,7 +545,7 @@ window.buildTrackScene = function (scene, trackData, isNight) {
     addHighwaySign(0.45, '柴灣 CHAI WAN', '東區海底隧道 EHC');
     addHighwaySign(0.78, '銅鑼灣 CAUSEWAY BAY', '中環 CENTRAL');
 
-    // 1. Iconic U-Shaped Quarry Bay "Monster Building" right beside the straightaway
+    // 1. Iconic U-Shaped Quarry Bay "Monster Building"
     const mb = new THREE.Group();
     const backWing = makeTexturedTower(56, 62, 12, matMonsterA);
     backWing.position.set(0, 31, -20);
@@ -575,7 +566,6 @@ window.buildTrackScene = function (scene, trackData, isNight) {
       safePlace(makeTexturedTower(26, kh, 26, idx % 2 === 0 ? matGlassBlue : matResCool), kx, 0, kz, 30);
     });
 
-    // Lion Rock ridge behind Kowloon
     makeHill(135, 155, 220, 790);
     makeHill(110, 120, 360, 770);
     makeHill(100, 110, 60, 760);
@@ -584,7 +574,6 @@ window.buildTrackScene = function (scene, trackData, isNight) {
     makeStarFerry(290, 330, -0.7);
     makeStarFerry(60, 310, 1.1);
 
-    // Close-up North Point & Tai Koo Shing residential towers on HK Island side
     for (let i = 0; i < N; i += 10) {
       const p = pts[i];
       const r = rights[i];
@@ -597,7 +586,7 @@ window.buildTrackScene = function (scene, trackData, isNight) {
     addHighwaySign(0.12, '將軍澳跨灣連接路', 'TKO CROSS BAY LINK');
     addHighwaySign(0.68, '將藍隧道', 'TKO–LAM TIN TUNNEL');
 
-    // 1. Gleaming White Twin-Arch "Butterfly" Bridge cleanly OVER the road
+    // 1. Gleaming White Twin-Arch "Butterfly" Bridge
     const archStartIdx = Math.floor(N * 0.22);
     const archSpan = 28;
     const whiteMat = new THREE.MeshLambertMaterial({ color: 0xf8fafc });
@@ -632,7 +621,7 @@ window.buildTrackScene = function (scene, trackData, isNight) {
       }
     }
 
-    // 2. TKO-Lam Tin Tunnel Portal with glowing interior strip
+    // 2. TKO-Lam Tin Tunnel Portal
     const tun = sampleAt(totalLength * 0.80);
     const portal = new THREE.Group();
     portal.position.copy(tun.pos);
@@ -664,7 +653,6 @@ window.buildTrackScene = function (scene, trackData, isNight) {
     makeHill(85, 95, -200, 110);
 
   } else if (def.id === 'tst') {
-    // 1. Dense Nathan Road Overhanging Cantonese Neon Signs!
     const neonSigns = [
       ['#ff2e93', '茶餐廳', 'CAFE'],
       ['#00e5ff', '海鮮酒家', 'SEAFOOD'],
@@ -688,10 +676,8 @@ window.buildTrackScene = function (scene, trackData, isNight) {
       scene.add(sign);
     }
 
-    // 2. Temple Street Traditional Red/Gold Archway
     addHighwaySign(0.24, '廟街 TEMPLE ST', '佐敦 JORDAN', '#991b1b', '#ffcc33', '#ffcc33');
 
-    // 3. TST Clock Tower (red brick + white clock face + spire)
     const clock = new THREE.Group();
     const brick = new THREE.Mesh(new THREE.BoxGeometry(7, 30, 7), new THREE.MeshLambertMaterial({ color: 0xa63a2b }));
     brick.position.y = 15;
@@ -704,19 +690,16 @@ window.buildTrackScene = function (scene, trackData, isNight) {
     clock.add(spire);
     safePlace(clock, -168, 0, 250, 20);
 
-    // 4. Space Museum Geodesic Dome
     const dome = new THREE.Mesh(
       new THREE.SphereGeometry(16, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2),
       new THREE.MeshLambertMaterial({ color: 0xe6dac3 })
     );
     safePlace(dome, -182, 0, 140, 24);
 
-    // 5. West Kowloon M+ & ICC
     const matMPlus = makeFacadeMaterial('mplus', isNight);
     safePlace(makeTexturedTower(46, 30, 12, matMPlus), -35, 0, 520, 24);
     makeICC(-115, 520);
 
-    // 6. Close-up Textured Tong Lau along both sides of Nathan Rd
     for (let i = 0; i < N; i += 8) {
       const p = pts[i];
       const r = rights[i];
@@ -734,7 +717,6 @@ window.buildTrackScene = function (scene, trackData, isNight) {
     addHighwaySign(0.24, '灣仔 WAN CHAI', '會展 HKCEC');
     addHighwaySign(0.52, '銅鑼灣 CAUSEWAY BAY', '維多利亞公園');
 
-    // 1. Bank of China Tower (stepped prisms + diagonal X-frame texture + twin spires)
     const matBOC = makeFacadeMaterial('boc', isNight);
     const boc = new THREE.Group();
     const b1 = makeTexturedTower(22, 150, 22, matBOC);
@@ -750,7 +732,6 @@ window.buildTrackScene = function (scene, trackData, isNight) {
     });
     safePlace(boc, 80, 0, -42, 22);
 
-    // 2. HSBC Main Building (textured glass + external steel exoskeleton)
     const hsbc = new THREE.Group();
     const hBody = makeTexturedTower(30, 88, 18, matGlassBlue);
     hsbc.add(hBody);
@@ -762,10 +743,8 @@ window.buildTrackScene = function (scene, trackData, isNight) {
     });
     safePlace(hsbc, 12, 0, -40, 22);
 
-    // 3. IFC Two
     makeICC(-82, -45);
 
-    // 4. HKCEC Curved Wing Roof + Golden Bauhinia
     const hkcec = new THREE.Mesh(
       new THREE.CylinderGeometry(22, 22, 44, 14, 1, false, 0, Math.PI),
       new THREE.MeshLambertMaterial({ color: 0xdbeafe })
@@ -779,11 +758,9 @@ window.buildTrackScene = function (scene, trackData, isNight) {
     );
     safePlace(bauhinia, 420, 8, 175, 18);
 
-    // 5. Causeway Bay SOGO Glowing Facade
     const matSogo = makeFacadeMaterial('sogo', isNight);
     safePlace(makeTexturedTower(26, 44, 18, matSogo), 245, 0, 440, 22);
 
-    // 6. Central Overhead Footbridges
     [0.06, 0.88].forEach(frac => {
       const fb = sampleAt(totalLength * frac);
       const bridge = new THREE.Mesh(
@@ -795,7 +772,6 @@ window.buildTrackScene = function (scene, trackData, isNight) {
       scene.add(bridge);
     });
 
-    // 7. Close-up Textured City Skyscrapers
     for (let i = 0; i < N; i += 10) {
       const p = pts[i];
       const r = rights[i];
@@ -807,7 +783,6 @@ window.buildTrackScene = function (scene, trackData, isNight) {
       );
     }
 
-    // 8. 3 Live Solid Ding Ding Trams
     const tramColors = [0x0a7d4f, 0xd92626, 0x1e40af];
     [0.18, 0.52, 0.84].forEach((startFrac, idx) => {
       const tg = new THREE.Group();
