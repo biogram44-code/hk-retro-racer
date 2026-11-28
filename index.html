@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>HK Retro Racer (v07)</title>
+  <title>HK Retro Racer (v11)</title>
   <style>
     :root {
       --bg-dark: #0b1020;
@@ -57,7 +57,6 @@
     }
     .pill-btn.active { background: var(--accent); color: #05131f; border-color: var(--accent); }
 
-    /* Centering fix: min-width: 0 prevents horizontal overflow from pushing layout off-center */
     .menu-grid {
       display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr); gap: 14px;
     }
@@ -262,7 +261,7 @@
     <div class="menu-shell">
       <div class="menu-header">
         <div class="title-block">
-          <h1>HK RETRO RACER (v07)</h1>
+          <h1>HK RETRO RACER (v11)</h1>
           <p>Tier 1 Hong Kong Street Tour • 7 Balanced HK Vehicles • 2 Laps</p>
         </div>
         <div class="time-bar" id="time-bar">
@@ -390,8 +389,13 @@
   </div>
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-  <script src="cars.js"></script>
-  <script src="tracks-tier1.js"></script>
-  <script src="game.js"></script>
+  <script src="cars.js?v=11"></script>
+  <script src="tracks-tier1.js?v=11"></script>
+  <script src="game.js?v=11"></script>
+  <script>
+    document.title = 'HK Retro Racer (v11)';
+    const h1El = document.querySelector('.title-block h1');
+    if (h1El) h1El.textContent = 'HK RETRO RACER (v11)';
+  </script>
 </body>
 </html>
