@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>HK Retro Racer (v13)</title>
+  <title>HK Retro Racer (v14)</title>
   <style>
     :root {
       --bg-dark: #0b1020;
@@ -80,7 +80,6 @@
       border-radius: 8px; padding: 4px 8px; font-size: 11px; cursor: pointer; flex-shrink: 0;
     }
 
-    /* Tier Tabs */
     .tier-tabs {
       display: flex; gap: 6px; margin-bottom: 10px; flex-wrap: wrap;
     }
@@ -94,7 +93,6 @@
       background: rgba(0,229,255,0.18); color: var(--accent); border-color: var(--accent);
     }
 
-    /* Track List */
     .track-list { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
     @media (max-width: 520px) { .track-list { grid-template-columns: 1fr; } }
     .track-card {
@@ -111,7 +109,6 @@
     .track-song { font-size: 11px; color: var(--gold); margin-top: 2px; }
     .track-best { font-size: 11px; color: #7ef7c5; }
 
-    /* Garage */
     #garage-preview {
       width: 100%; height: 165px; border-radius: 10px; overflow: hidden;
       background: radial-gradient(circle at 50% 60%, #1c2e54, #0a1020);
@@ -149,7 +146,6 @@
       border-radius: 12px; padding: 14px 18px; font-size: 14px; font-weight: 700; cursor: pointer;
     }
 
-    /* ===== IN-GAME HUD ===== */
     #hud {
       position: fixed; inset: 0; z-index: 10; pointer-events: none;
       display: none;
@@ -212,7 +208,6 @@
       display: none;
     }
 
-    /* Touch controls */
     #touch-controls {
       position: absolute; left: 8px; right: 8px; bottom: 34px;
       display: none; justify-content: space-between; align-items: flex-end;
@@ -233,7 +228,6 @@
     .t-btn.auto { width: 50px; height: 34px; font-size: 9px; margin-bottom: 4px; }
     .t-btn.auto.on { background: rgba(255, 204, 51, 0.85); color: #111; border-color: #ffcc33; }
 
-    /* Ultra-slim 1-line bottom strip */
     #bottom-strip {
       position: absolute; left: 8px; right: 8px; bottom: 6px; height: 22px;
       background: rgba(8, 14, 28, 0.84); border: 1px solid var(--border);
@@ -246,7 +240,6 @@
     #rpm-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #00e5ff, #38ef7d, #ffcc33, #ff4757); }
     #hud-prog { color: var(--muted); min-width: 34px; text-align: right; font-size: 10px; }
 
-    /* ===== MODALS ===== */
     .modal-bg {
       position: fixed; inset: 0; z-index: 30; background: rgba(5, 8, 18, 0.82);
       display: none; justify-content: center; align-items: center; padding: 16px;
@@ -284,7 +277,7 @@
     <div class="menu-shell">
       <div class="menu-header">
         <div class="title-block">
-          <h1>HK RETRO RACER (v13)</h1>
+          <h1>HK Retro Racer (v14)</h1>
           <p>3 Tiers • 12 Hong Kong Circuits • 80s/90s Cantopop FM Radio</p>
         </div>
         <div class="header-controls">
@@ -428,13 +421,8 @@
   </div>
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-  <script src="cars.js?v=13"></script>
-  <script src="tracks-tier1.js?v=13"></script>
-  <script src="game.js?v=13"></script>
-  <script>
-    document.title = 'HK Retro Racer (v13)';
-    const h1El = document.querySelector('.title-block h1');
-    if (h1El) h1El.textContent = 'HK Retro Racer (v13)';
-  </script>
+  <script src="cars.js?v=14"></script>
+  <script src="tracks-tier1.js?v=14"></script>
+  <script src="game.js?v=14"></script>
 </body>
 </html>
