@@ -1,4 +1,4 @@
-// HK Retro Racer (v15) — Full Drop-In Replacement
+// HK Retro Racer (v16) — Full Drop-In Replacement (True Heading Steering + Audible Cantopop Synth)
 (() => {
   const FALLBACK_CARS = [
     { id: 'red_taxi', type: 'taxi', name: 'Red Urban Taxi', color: 0xd92626, roofColor: 0xe2e8f0, topSpeed: 76, accel: 78, handling: 76, note: 'Classic HK red-and-silver taxi • balanced city & highway handling.' },
@@ -35,7 +35,7 @@
   const isTouchDevice = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
   if (isTouchDevice) document.body.classList.add('touch-mode');
 
-  const STORAGE_KEY = 'hk_retro_racer_v15_save';
+  const STORAGE_KEY = 'hk_retro_racer_v16_save';
   const defaultSave = {
     unlockedIdx: 0,
     selectedTrackIdx: 0,
@@ -57,7 +57,7 @@
           leaderboards: parsed.leaderboards || {}
         };
       }
-      for (const oldKey of ['hk_retro_racer_v14_save', 'hk_retro_racer_v13_save', 'hk_retro_racer_v11_save', 'hk_retro_racer_v10_save']) {
+      for (const oldKey of ['hk_retro_racer_v15_save', 'hk_retro_racer_v14_save', 'hk_retro_racer_v13_save', 'hk_retro_racer_v11_save', 'hk_retro_racer_v10_save']) {
         const oldRaw = localStorage.getItem(oldKey);
         if (oldRaw) {
           const oldParsed = JSON.parse(oldRaw);
@@ -394,7 +394,7 @@
         if (AudioCtx) {
           this.ctx = new AudioCtx();
           this.masterGain = this.ctx.createGain();
-          this.masterGain.gain.setValueAtTime(save.musicEnabled ? 0.85 : 0.0001, this.ctx.currentTime);
+          this.masterGain.gain.setValueAtTime(save.musicEnabled ? 1.0 : 0.0001, this.ctx.currentTime);
           this.masterGain.connect(this.ctx.destination);
         }
       }
@@ -402,7 +402,7 @@
         this.ctx.resume().catch(() => {});
       }
       if (this.masterGain && this.ctx) {
-        this.masterGain.gain.setTargetAtTime(save.musicEnabled ? 0.85 : 0.0001, this.ctx.currentTime, 0.02);
+        this.masterGain.gain.setTargetAtTime(save.musicEnabled ? 1.0 : 0.0001, this.ctx.currentTime, 0.02);
       }
     },
 
@@ -437,12 +437,12 @@
 
       const leadNote = song.lead[i];
       if (leadNote && NOTE_FREQ[leadNote]) {
-        this.playTone(NOTE_FREQ[leadNote], stepDur * (song.holdLead || 2), song.wave, 0.09);
+        this.playTone(NOTE_FREQ[leadNote], stepDur * (song.holdLead || 2), song.wave, 0.14);
       }
 
       const bassNote = song.bass[i];
       if (bassNote && NOTE_FREQ[bassNote]) {
-        this.playTone(NOTE_FREQ[bassNote], stepDur * (song.holdBass || 3.5), song.bassWave, 0.11);
+        this.playTone(NOTE_FREQ[bassNote], stepDur * (song.holdBass || 3.5), song.bassWave, 0.16);
       }
 
       this.step++;
@@ -491,8 +491,12 @@
     }
   };
 
-  // Unlock Web Audio on any first pointer/key interaction on the page
-  const unlockAudioOnce = () => synthRadio.ensureCtx();
+  const unlockAudioOnce = () => {
+    synthRadio.ensureCtx();
+    if (save.musicEnabled && !synthRadio.timerId) {
+      synthRadio.tick();
+    }
+  };
   window.addEventListener('pointerdown', unlockAudioOnce, { passive: true });
   window.addEventListener('keydown', unlockAudioOnce, { passive: true });
 
@@ -1253,13 +1257,17 @@
     }
   }
 
-  // ===== RACERS & TRUE MANUAL STEERING =====
+  // ===== RACERS & TRUE HEADING STEERING =====
   const racers = [];
   let playerRacer = null;
   const _tmpPos = new THREE.Vector3();
   const _tmpTan = new THREE.Vector3();
   const _tmpRight = new THREE.Vector3();
-  const _tmpLook = new THREE.Vector3();
+
+  function yawFromTangent(tan) {
+    // In Three.js lookAt(+Z forward), local +Z maps to world (sin(yaw), 0, cos(yaw))
+    return Math.atan2(tan.x, tan.z);
+  }
 
   function createRacerEntity(carSpec, isPlayer, laneOffset, aiIdx) {
     const safeSpec = carSpec || FALLBACK_CARS[0];
@@ -1271,11 +1279,14 @@
       isPlayer,
       carSpec: safeSpec,
       mesh,
+      x: 0,
+      z: 0,
+      yaw: 0,
       s: 0,
       lateral: laneOffset,
       speed: 0,
-      steerInput: 0,
       lap: 1,
+      nearestSample: 0,
       finished: false,
       finishTime: 0,
       aiBaseSpeed: (39 + tierScale * 3.5 + (aiIdx % 4) * 1.15) * basePace,
@@ -1284,31 +1295,65 @@
     };
   }
 
-  function positionRacerOnTrack(racer) {
+  function placeRacerAtSpline(racer, sDist, latOffset) {
     if (!currentSpline) return 0;
     const totalLen = splineData.totalLen || 1000;
-    const wrappedS = ((racer.s % totalLen) + totalLen) % totalLen;
+    const wrappedS = ((sDist % totalLen) + totalLen) % totalLen;
     const u = wrappedS / totalLen;
-
     currentSpline.getPointAt(u, _tmpPos);
     currentSpline.getTangentAt(u, _tmpTan).normalize();
     _tmpRight.set(-_tmpTan.z, 0, _tmpTan.x).normalize();
 
-    const maxLat = roadHalfWidth - 1.35;
-    racer.lateral = Math.max(-maxLat, Math.min(maxLat, racer.lateral));
+    racer.x = _tmpPos.x + _tmpRight.x * latOffset;
+    racer.z = _tmpPos.z + _tmpRight.z * latOffset;
+    racer.yaw = yawFromTangent(_tmpTan);
+    racer.s = wrappedS;
+    racer.nearestSample = Math.min(SAMPLE_COUNT - 1, Math.floor(u * SAMPLE_COUNT));
 
-    const wx = _tmpPos.x + _tmpRight.x * racer.lateral;
-    const wz = _tmpPos.z + _tmpRight.z * racer.lateral;
-    racer.mesh.position.set(wx, 0.04, wz);
+    racer.mesh.position.set(racer.x, 0.04, racer.z);
+    racer.mesh.rotation.set(0, racer.yaw, 0);
+    return racer.nearestSample;
+  }
 
-    // Strictly tangent-aligned: vehicle never turns on its own unless steering input is held
-    _tmpLook.set(wx + _tmpTan.x * 10, 0.04, wz + _tmpTan.z * 10);
-    racer.mesh.lookAt(_tmpLook);
-    if (racer.steerInput) {
-      racer.mesh.rotateY(racer.steerInput * 0.08);
+  function findNearestTrackSample(x, z, hintIdx) {
+    const samples = splineData.samples;
+    const n = samples.length;
+    if (!n) return { idx: 0, distSq: 0, signedLat: 0 };
+
+    let bestIdx = 0;
+    let bestDistSq = Infinity;
+
+    if (typeof hintIdx === 'number' && hintIdx >= 0) {
+      for (let off = -40; off <= 40; off++) {
+        const idx = (hintIdx + off + n) % n;
+        const p = samples[idx].pos;
+        const dx = x - p.x;
+        const dz = z - p.z;
+        const dSq = dx * dx + dz * dz;
+        if (dSq < bestDistSq) {
+          bestDistSq = dSq;
+          bestIdx = idx;
+        }
+      }
+    }
+    if (bestDistSq > 900) {
+      for (let i = 0; i < n; i++) {
+        const p = samples[i].pos;
+        const dx = x - p.x;
+        const dz = z - p.z;
+        const dSq = dx * dx + dz * dz;
+        if (dSq < bestDistSq) {
+          bestDistSq = dSq;
+          bestIdx = i;
+        }
+      }
     }
 
-    return Math.min(SAMPLE_COUNT - 1, Math.floor(u * SAMPLE_COUNT));
+    const sm = samples[bestIdx];
+    const dx = x - sm.pos.x;
+    const dz = z - sm.pos.z;
+    const signedLat = dx * sm.right.x + dz * sm.right.z;
+    return { idx: bestIdx, distSq: bestDistSq, signedLat };
   }
 
   // ===== INPUTS =====
@@ -1397,15 +1442,12 @@
     for (let i = 0; i < 7; i++) {
       const aiCar = aiPool[(save.selectedCarIdx + i + 1) % aiPool.length];
       const ai = createRacerEntity(aiCar, false, lanes[i % lanes.length], i);
-      ai.s = 15 + i * 3.8;
-      positionRacerOnTrack(ai);
+      placeRacerAtSpline(ai, 16 + i * 4.0, lanes[i % lanes.length]);
       racers.push(ai);
     }
 
     playerRacer = createRacerEntity(pCar, true, 0, 7);
-    playerRacer.s = 4;
-    playerRacer.steerInput = 0;
-    lastPlayerSample = positionRacerOnTrack(playerRacer);
+    lastPlayerSample = placeRacerAtSpline(playerRacer, 4, 0);
     racers.push(playerRacer);
 
     snapCameraToPlayer();
@@ -1595,44 +1637,38 @@
   }
 
   // ===== SMOOTH CHASE CAMERA =====
-  function getTrackForwardDir(racer, outVec) {
-    if (!currentSpline) return outVec.set(0, 0, 1);
-    const totalLen = splineData.totalLen || 1000;
-    const wrappedS = ((racer.s % totalLen) + totalLen) % totalLen;
-    return currentSpline.getTangentAt(wrappedS / totalLen, outVec).normalize();
-  }
-
-  const _camForward = new THREE.Vector3();
+  const _camFwd = new THREE.Vector3();
   const _camDesired = new THREE.Vector3();
 
   function snapCameraToPlayer() {
     if (!playerRacer) return;
-    const p = playerRacer.mesh.position;
-    getTrackForwardDir(playerRacer, _camForward);
+    _camFwd.set(Math.sin(playerRacer.yaw), 0, Math.cos(playerRacer.yaw));
     camera.position.set(
-      p.x - _camForward.x * 7.6,
-      p.y + 3.6,
-      p.z - _camForward.z * 7.6
+      playerRacer.x - _camFwd.x * 7.6,
+      3.6,
+      playerRacer.z - _camFwd.z * 7.6
     );
-    camera.lookAt(p.x + _camForward.x * 12, p.y + 1.2, p.z + _camForward.z * 12);
+    camera.lookAt(
+      playerRacer.x + _camFwd.x * 12,
+      1.2,
+      playerRacer.z + _camFwd.z * 12
+    );
   }
 
   function updateCamera(dt) {
     if (!playerRacer) return;
-    const p = playerRacer.mesh.position;
-    getTrackForwardDir(playerRacer, _camForward);
-
+    _camFwd.set(Math.sin(playerRacer.yaw), 0, Math.cos(playerRacer.yaw));
     _camDesired.set(
-      p.x - _camForward.x * 7.6,
-      p.y + 3.6,
-      p.z - _camForward.z * 7.6
+      playerRacer.x - _camFwd.x * 7.6,
+      3.6,
+      playerRacer.z - _camFwd.z * 7.6
     );
     const alpha = 1 - Math.exp(-16 * dt);
     camera.position.lerp(_camDesired, alpha);
     camera.lookAt(
-      p.x + _camForward.x * 12,
-      p.y + 1.2,
-      p.z + _camForward.z * 12
+      playerRacer.x + _camFwd.x * 12,
+      1.2,
+      playerRacer.z + _camFwd.z * 12
     );
   }
 
@@ -1678,14 +1714,14 @@
       checkpointTimer -= dt;
       if (checkpointTimer <= 0) {
         checkpointTimer = 0;
-        showFinishModal(true, 'Time ran out before reaching the next checkpoint!');
+        showFinishModal(true, 'Time ran out before reaching the next checkpoint! Tap brake before sharp corners.');
         return;
       }
 
       const car = playerRacer.carSpec || FALLBACK_CARS[0];
       const maxSpd = 38 + ((car.topSpeed || 75) / 100) * 18;
       const accelRate = 22 + ((car.accel || 75) / 100) * 18;
-      const steerRate = 2.1 + ((car.handling || 75) / 100) * 1.4;
+      const turnRate = 1.65 + ((car.handling || 75) / 100) * 1.15;
 
       const throttle = keys.gas || autoGas;
       if (throttle) {
@@ -1697,32 +1733,47 @@
         if (Math.abs(playerRacer.speed) < 0.2) playerRacer.speed = 0;
       }
 
+      // True heading steering: car only turns when Left or Right is pressed
       let steer = 0;
-      if (keys.left && !keys.right) steer = -1;
-      else if (keys.right && !keys.left) steer = 1;
-      playerRacer.steerInput = steer;
+      if (keys.left && !keys.right) steer = 1;
+      else if (keys.right && !keys.left) steer = -1;
 
-      const speedFactor = Math.min(1, Math.abs(playerRacer.speed) / 14);
-      if (steer !== 0) {
-        playerRacer.lateral += steer * steerRate * 7.6 * speedFactor * dt;
+      const moveFactor = Math.min(1, Math.abs(playerRacer.speed) / 8);
+      const revSign = playerRacer.speed >= -0.1 ? 1 : -1;
+      if (steer !== 0 && Math.abs(playerRacer.speed) > 0.2) {
+        playerRacer.yaw += steer * turnRate * moveFactor * revSign * dt;
       }
 
-      const maxLat = roadHalfWidth - 1.35;
-      if (Math.abs(playerRacer.lateral) > maxLat) {
-        playerRacer.lateral = Math.sign(playerRacer.lateral) * maxLat;
+      // Move strictly along the car's own heading vector
+      playerRacer.x += Math.sin(playerRacer.yaw) * playerRacer.speed * dt;
+      playerRacer.z += Math.cos(playerRacer.yaw) * playerRacer.speed * dt;
+
+      // Guardrail collision if car runs off the road edge
+      const near = findNearestTrackSample(playerRacer.x, playerRacer.z, lastPlayerSample);
+      const sampleIdx = near.idx;
+      const sm = splineData.samples[sampleIdx] || { t: 0, pos: new THREE.Vector3(), right: new THREE.Vector3(1, 0, 0), tangent: new THREE.Vector3(0, 0, 1) };
+      const maxLat = roadHalfWidth - 1.3;
+
+      if (Math.abs(near.signedLat) > maxLat) {
+        const clampedLat = Math.sign(near.signedLat) * maxLat;
+        playerRacer.x = sm.pos.x + sm.right.x * clampedLat;
+        playerRacer.z = sm.pos.z + sm.right.z * clampedLat;
         playerRacer.speed *= Math.pow(0.65, dt);
+        // Gently align yaw toward road tangent when scraping guardrail so player isn't stuck facing a wall
+        const roadYaw = yawFromTangent(sm.tangent);
+        let diff = roadYaw - playerRacer.yaw;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        playerRacer.yaw += diff * Math.min(1, dt * 5);
       }
 
-      playerRacer.s += playerRacer.speed * dt;
-      const sampleIdx = positionRacerOnTrack(playerRacer);
+      playerRacer.mesh.position.set(playerRacer.x, 0.04, playerRacer.z);
+      playerRacer.mesh.rotation.set(0, playerRacer.yaw, 0);
 
-      const cpQuarter = Math.floor((sampleIdx / SAMPLE_COUNT) * 4);
-      if (cpQuarter > lastCheckpointIndex) {
-        lastCheckpointIndex = cpQuarter;
-        checkpointTimer = Math.min(42, checkpointTimer + ((currentTrack && currentTrack.checkpointTime) || 35) * 0.52);
-      }
-
-      if (lastPlayerSample > SAMPLE_COUNT * 0.75 && sampleIdx < SAMPLE_COUNT * 0.25 && playerRacer.speed > 5) {
+      // Update race distance & lap progress from closest track sample
+      const prevFrac = lastPlayerSample / SAMPLE_COUNT;
+      const curFrac = sampleIdx / SAMPLE_COUNT;
+      if (prevFrac > 0.75 && curFrac < 0.25 && playerRacer.speed > 5) {
         playerRacer.lap += 1;
         lastCheckpointIndex = 0;
         checkpointTimer = (currentTrack && currentTrack.checkpointTime) || 35;
@@ -1734,7 +1785,15 @@
         }
       }
       lastPlayerSample = sampleIdx;
+      playerRacer.s = curFrac * (splineData.totalLen || 1000);
 
+      const cpQuarter = Math.floor(curFrac * 4);
+      if (cpQuarter > lastCheckpointIndex) {
+        lastCheckpointIndex = cpQuarter;
+        checkpointTimer = Math.min(42, checkpointTimer + ((currentTrack && currentTrack.checkpointTime) || 35) * 0.52);
+      }
+
+      // Update AI racers
       const pTotalProg = (playerRacer.lap - 1) * splineData.totalLen + playerRacer.s;
       for (const r of racers) {
         if (r.isPlayer) continue;
@@ -1745,7 +1804,6 @@
           r.aiTargetLane = (Math.random() * 2 - 1) * safeSpan;
         }
         r.lateral += (r.aiTargetLane - r.lateral) * Math.min(1, dt * 2.2);
-        r.steerInput = 0;
 
         const rTotalProg = (r.lap - 1) * splineData.totalLen + r.s;
         const gap = pTotalProg - rTotalProg;
@@ -1754,25 +1812,24 @@
         else if (gap < -110) paceMult = 0.94;
 
         r.speed = r.aiBaseSpeed * paceMult;
-        r.s += r.speed * dt;
-        if (r.s >= splineData.totalLen) {
-          r.s -= splineData.totalLen;
+        let nextS = r.s + r.speed * dt;
+        if (nextS >= splineData.totalLen) {
+          nextS -= splineData.totalLen;
           r.lap += 1;
         }
-        positionRacerOnTrack(r);
+        placeRacerAtSpline(r, nextS, r.lateral);
 
-        const dx = r.mesh.position.x - playerRacer.mesh.position.x;
-        const dz = r.mesh.position.z - playerRacer.mesh.position.z;
+        const dx = r.x - playerRacer.x;
+        const dz = r.z - playerRacer.z;
         const distSq = dx * dx + dz * dz;
-        if (distSq < 3.6) {
-          const pushDir = (playerRacer.lateral <= r.lateral) ? -1 : 1;
-          playerRacer.lateral += pushDir * 0.65;
-          r.lateral -= pushDir * 0.65;
-          playerRacer.speed *= 0.94;
+        if (distSq < 3.8) {
+          const pushAngle = Math.atan2(playerRacer.x - r.x, playerRacer.z - r.z);
+          playerRacer.x += Math.sin(pushAngle) * 0.55;
+          playerRacer.z += Math.cos(pushAngle) * 0.55;
+          playerRacer.speed *= 0.92;
         }
       }
 
-      const sm = splineData.samples[sampleIdx] || { t: 0 };
       const dDist = currentTrack && currentTrack.districts ? currentTrack.districts : [];
       let dName = currentTrack ? currentTrack.name.toUpperCase() : 'HONG KONG';
       for (const d of dDist) {
