@@ -1,889 +1,1441 @@
-// HK Retro Racer (v10) — Bulletproof Lap/Checkpoint Math, Solid Collisions & Overtaking AI
+// HK Retro Racer (v13) — 3 Tiers, 12 HK Circuits, Playable Progressive AI & 80s/90s Cantopop Synth Radio
+(() => {
+  const canvas = document.getElementById('game-canvas');
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.shadowMap.enabled = false;
 
-(function () {
-  const STORAGE_UNLOCK = 'hk_racer_v07_unlocked';
-  const STORAGE_LB = 'hk_racer_v07_lb';
-  const TOTAL_LAPS = 2;
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.4, 950);
 
-  // Update title to v10 automatically
-  document.title = 'HK Retro Racer (v10)';
-  const h1 = document.querySelector('.title-block h1');
-  if (h1) h1.textContent = 'HK RETRO RACER (v10)';
+  const isTouchDevice = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
+  if (isTouchDevice) document.body.classList.add('touch-mode');
 
-  // ===== STATE =====
-  let selectedTrackId = window.HK_TRACKS[0].id;
-  let selectedVehicleId = window.HK_VEHICLES[0].id;
-  let timeMode = 'auto';
-  let unlockedCount = Math.max(1, parseInt(localStorage.getItem(STORAGE_UNLOCK) || '1', 10));
+  const STORAGE_KEY = 'hk_retro_racer_v13_save';
+  const defaultSave = {
+    unlockedIdx: 0,
+    selectedTrackIdx: 0,
+    selectedCarIdx: 0,
+    timeMode: 'auto',
+    musicEnabled: true,
+    initials: 'HKG',
+    leaderboards: {}
+  };
 
-  let isRacing = false;
-  let racePhase = 'menu'; // menu | countdown | racing | finished
-  let countdownTimer = 0;
-  let raceTime = 0;
-  let checkpointTimer = 45;
-  let lastCheckpointIndex = 0;
-  let nextTrackIdToPlay = null;
-  let bannerTimeout = null;
-
-  const keys = { left: false, right: false, gas: false, brake: false };
-  let autoGas = false;
-
-  let renderer, scene, camera;
-  let trackData = null;
-  let trackSceneObjs = null;
-  let racers = [];
-  let playerRacer = null;
-  let lastFrameTime = 0;
-  let camHeading = 0;
-
-  // Garage Three.js
-  let garageRenderer, garageScene, garageCam, garageMesh;
-
-  const $ = id => document.getElementById(id);
-  const canvas = $('game-canvas');
-  const radarCanvas = $('radar-canvas');
-  const radarCtx = radarCanvas.getContext('2d');
-
-  // ===== SKY & TIME OF DAY =====
-  function getSkyPreset() {
-    let mode = timeMode;
-    if (mode === 'auto') {
-      const h = new Date().getHours();
-      if (h >= 6 && h < 16) mode = 'morning';
-      else if (h >= 16 && h < 19) mode = 'sunset';
-      else mode = 'night';
-    }
-    if (mode === 'morning') {
-      return { sky: 0x6db8f7, fog: 0x9bd2fa, amb: 0xffffff, ambInt: 0.85, sun: 0xfff8e7, sunInt: 0.98, isNight: false };
-    }
-    if (mode === 'sunset') {
-      return { sky: 0xd96b43, fog: 0xc86452, amb: 0xffccb3, ambInt: 0.68, sun: 0xff9f43, sunInt: 0.94, isNight: false };
-    }
-    return { sky: 0x071022, fog: 0x0c1830, amb: 0x647fa6, ambInt: 0.65, sun: 0x82ccdd, sunInt: 0.75, isNight: true };
-  }
-
-  // ===== LEADERBOARD HELPERS =====
-  function getLeaderboard(trackId) {
+  function loadSave() {
     try {
-      const all = JSON.parse(localStorage.getItem(STORAGE_LB) || '{}');
-      return Array.isArray(all[trackId]) ? all[trackId] : [];
-    } catch { return []; }
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        return {
+          ...defaultSave,
+          ...parsed,
+          leaderboards: parsed.leaderboards || {}
+        };
+      }
+      // Migrate v10/v11 saves if present
+      for (const oldKey of ['hk_retro_racer_v11_save', 'hk_retro_racer_v10_save']) {
+        const oldRaw = localStorage.getItem(oldKey);
+        if (oldRaw) {
+          const oldParsed = JSON.parse(oldRaw);
+          return {
+            ...defaultSave,
+            unlockedIdx: Math.min(11, oldParsed.unlockedIdx || 0),
+            selectedTrackIdx: Math.min(11, oldParsed.selectedTrackIdx || 0),
+            selectedCarIdx: oldParsed.selectedCarIdx || 0,
+            timeMode: oldParsed.timeMode || 'auto',
+            initials: oldParsed.initials || 'HKG',
+            leaderboards: oldParsed.leaderboards || {}
+          };
+        }
+      }
+    } catch (_) {}
+    return { ...defaultSave };
   }
 
-  function saveLeaderboardScore(trackId, name, vehicleName, timeSec) {
-    let all = {};
-    try { all = JSON.parse(localStorage.getItem(STORAGE_LB) || '{}'); } catch {}
-    const list = Array.isArray(all[trackId]) ? all[trackId] : [];
-    list.push({ name: (name || 'HKG').toUpperCase().slice(0, 3), vehicle: vehicleName, time: timeSec });
-    list.sort((a, b) => a.time - b.time);
-    all[trackId] = list.slice(0, 5);
-    localStorage.setItem(STORAGE_LB, JSON.stringify(all));
+  const save = loadSave();
+  function persistSave() {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(save)); } catch (_) {}
   }
 
-  function formatTime(sec) {
-    const m = Math.floor(sec / 60);
-    const s = (sec % 60).toFixed(2).padStart(5, '0');
-    return `${m}:${s}`;
+  // ===== 80s & 90s CANTOPOP 16-BIT SYNTH RADIO (OPTION A) =====
+  const NOTE_FREQ = {
+    C4: 261.63, D4: 293.66, Eb4: 311.13, E4: 329.63, F4: 349.23, Fs4: 369.99,
+    G4: 392.00, Ab4: 415.30, A4: 440.00, Bb4: 466.16, B4: 493.88,
+    C5: 523.25, D5: 587.33, Eb5: 622.25, E5: 659.25, F5: 698.46, Fs5: 739.99,
+    G5: 783.99, Ab5: 830.61, A5: 880.00, Bb5: 932.33, B5: 987.77,
+    C3: 130.81, D3: 146.83, Eb3: 155.56, E3: 164.81, F3: 174.61, Fs3: 185.00,
+    G3: 196.00, Ab3: 207.65, A3: 220.00, Bb3: 233.08, B3: 246.94,
+    C2: 65.41, D2: 73.42, Eb2: 77.78, E2: 82.41, F2: 87.31, G2: 98.00, A2: 110.00, B2: 123.47
+  };
+
+  // 13 distinct synth loops: index 0 = Menu groove, indices 1..12 = Circuits 1..12
+  const CANTOPOP_SONGS = [
+    {
+      label: 'City Pop Sunset',
+      bpm: 112,
+      wave: 'triangle',
+      bassWave: 'sine',
+      lead: ['E5', null, 'B4', 'D5', 'E5', 'G5', 'F5', 'D5', 'E5', null, 'C5', 'D5', 'E5', null, 'B4', null],
+      bass: ['C3', null, 'G2', null, 'A2', null, 'E2', null, 'F2', null, 'C3', null, 'G2', null, 'D3', 'G2']
+    },
+    {
+      label: '紅日 • Hacken Lee',
+      bpm: 134,
+      wave: 'sawtooth',
+      bassWave: 'triangle',
+      lead: ['A4', 'C5', 'E5', 'G5', 'A5', 'G5', 'E5', 'C5', 'D5', 'F5', 'A5', 'G5', 'E5', 'D5', 'C5', 'B4'],
+      bass: ['A2', 'A2', 'E2', 'E2', 'F2', 'F2', 'G2', 'G2', 'A2', 'A2', 'C3', 'C3', 'G2', 'G2', 'E2', 'E2']
+    },
+    {
+      label: '半斤八兩 • Sam Hui',
+      bpm: 138,
+      wave: 'square',
+      bassWave: 'triangle',
+      lead: ['G4', 'A4', 'C5', 'D5', 'E5', 'D5', 'C5', 'A4', 'G4', 'A4', 'C5', 'E5', 'D5', null, 'C5', null],
+      bass: ['C3', 'C3', 'G2', 'G2', 'A2', 'A2', 'E2', 'E2', 'F2', 'F2', 'C3', 'C3', 'G2', 'G2', 'C3', 'G2']
+    },
+    {
+      label: '愛情陷阱 • Alan Tam',
+      bpm: 132,
+      wave: 'sawtooth',
+      bassWave: 'square',
+      lead: ['E5', 'E5', 'Ds5', 'E5', 'G5', 'E5', 'B4', null, 'D5', 'D5', 'C5', 'D5', 'F5', 'D5', 'A4', null],
+      bass: ['E2', 'E3', 'E2', 'E3', 'A2', 'A3', 'A2', 'A3', 'B2', 'B3', 'B2', 'B3', 'E2', 'E3', 'B2', 'G2']
+    },
+    {
+      label: 'Monica • Leslie Cheung',
+      bpm: 142,
+      wave: 'square',
+      bassWave: 'triangle',
+      lead: ['C5', 'E5', 'G5', 'C5', 'D5', 'F5', 'A5', 'F5', 'E5', 'G5', 'B5', 'G5', 'C5', 'G4', 'C5', null],
+      bass: ['C3', 'C3', 'G2', 'G2', 'F2', 'F2', 'C3', 'C3', 'G2', 'G2', 'D3', 'D3', 'C3', 'G2', 'C3', null]
+    },
+    {
+      label: '壞女孩 • Anita Mui',
+      bpm: 136,
+      wave: 'sawtooth',
+      bassWave: 'sawtooth',
+      lead: ['A4', 'A4', 'C5', 'E5', 'D5', 'C5', 'B4', 'A4', 'G4', 'A4', 'B4', 'D5', 'C5', 'B4', 'A4', null],
+      bass: ['A2', 'A2', 'A2', 'A2', 'F2', 'F2', 'F2', 'F2', 'G2', 'G2', 'G2', 'G2', 'E2', 'E2', 'A2', 'E2']
+    },
+    {
+      label: '夢中人 • Faye Wong',
+      bpm: 130,
+      wave: 'triangle',
+      bassWave: 'triangle',
+      lead: ['E5', 'G5', 'A5', 'B5', 'A5', 'G5', 'E5', 'D5', 'E5', 'G5', 'A5', 'G5', 'E5', null, 'D5', null],
+      bass: ['C3', null, 'C3', 'G2', 'A2', null, 'A2', 'E2', 'F2', null, 'F2', 'C3', 'G2', null, 'G2', 'D3']
+    },
+    {
+      label: '對你愛不完 • Aaron Kwok',
+      bpm: 140,
+      wave: 'square',
+      bassWave: 'sawtooth',
+      lead: ['D5', 'F5', 'A5', 'G5', 'F5', 'D5', 'C5', 'A4', 'Bb4', 'D5', 'F5', 'A5', 'G5', 'F5', 'D5', null],
+      bass: ['D2', 'D3', 'D2', 'D3', 'C2', 'C3', 'C2', 'C3', 'Bb2', 'Bb3', 'Bb2', 'Bb3', 'A2', 'A3', 'D2', 'A2']
+    },
+    {
+      label: '獨自去偷歡 • Andy Lau',
+      bpm: 138,
+      wave: 'sawtooth',
+      bassWave: 'sawtooth',
+      lead: ['G4', 'Bb4', 'D5', 'F5', 'Eb5', 'D5', 'Bb4', 'G4', 'Ab4', 'C5', 'Eb5', 'G5', 'F5', 'Eb5', 'D5', null],
+      bass: ['G2', 'G3', 'G2', 'G3', 'Eb2', 'Eb3', 'Eb2', 'Eb3', 'Ab2', 'Ab3', 'Ab2', 'Ab3', 'D2', 'D3', 'G2', 'D2']
+    },
+    {
+      label: '跳舞街 • Priscilla Chan',
+      bpm: 144,
+      wave: 'square',
+      bassWave: 'triangle',
+      lead: ['F5', 'E5', 'D5', 'C5', 'D5', 'F5', 'A5', 'G5', 'F5', 'D5', 'E5', 'G5', 'F5', null, 'C5', null],
+      bass: ['F2', 'F3', 'C3', 'F2', 'Bb2', 'Bb3', 'F2', 'Bb2', 'C3', 'C3', 'G2', 'C3', 'F2', 'C3', 'F2', null]
+    },
+    {
+      label: 'Sugar in the Marmalade • Leon Lai',
+      bpm: 135,
+      wave: 'sawtooth',
+      bassWave: 'triangle',
+      lead: ['A4', 'B4', 'C5', 'E5', 'D5', 'C5', 'B4', 'G4', 'A4', 'C5', 'E5', 'G5', 'E5', 'D5', 'C5', null],
+      bass: ['A2', 'E3', 'A2', 'E3', 'F2', 'C3', 'F2', 'C3', 'D2', 'A2', 'D2', 'A2', 'E2', 'B2', 'E2', 'B2']
+    },
+    {
+      label: '餓狼傳說 • Jacky Cheung',
+      bpm: 146,
+      wave: 'sawtooth',
+      bassWave: 'sawtooth',
+      lead: ['E4', 'G4', 'A4', 'B4', 'D5', 'E5', 'D5', 'B4', 'A4', 'G4', 'A4', 'B4', 'A4', 'G4', 'E4', null],
+      bass: ['E2', 'E2', 'E3', 'E2', 'A2', 'A2', 'A3', 'A2', 'B2', 'B2', 'B3', 'B2', 'E2', 'E2', 'B2', 'E2']
+    },
+    {
+      label: '海闊天空 • Beyond',
+      bpm: 132,
+      wave: 'triangle',
+      bassWave: 'sine',
+      lead: ['C5', 'D5', 'E5', 'G5', 'A5', 'G5', 'E5', 'D5', 'C5', 'E5', 'G5', 'A5', 'G5', null, 'E5', null],
+      bass: ['C3', null, 'G2', null, 'A2', null, 'E2', null, 'F2', null, 'C3', null, 'G2', null, 'C3', 'G2']
+    }
+  ];
+
+  const synthRadio = {
+    ctx: null,
+    timerId: null,
+    step: 0,
+    songIndex: 0,
+    userOverrideSong: false,
+
+    ensureCtx() {
+      if (!this.ctx) {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (AudioCtx) this.ctx = new AudioCtx();
+      }
+      if (this.ctx && this.ctx.state === 'suspended') {
+        this.ctx.resume().catch(() => {});
+      }
+    },
+
+    playTone(freq, duration, type, gainPeak) {
+      if (!freq || !this.ctx || !save.musicEnabled) return;
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, now);
+
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(gainPeak, now + 0.012);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + Math.max(0.04, duration));
+
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(now);
+      osc.stop(now + duration + 0.02);
+    },
+
+    tick() {
+      if (!save.musicEnabled) return;
+      const song = CANTOPOP_SONGS[this.songIndex % CANTOPOP_SONGS.length];
+      const stepDur = (60 / song.bpm) / 2; // 8th notes
+      const i = this.step % 16;
+
+      const leadNote = song.lead[i];
+      if (leadNote && NOTE_FREQ[leadNote]) {
+        this.playTone(NOTE_FREQ[leadNote], stepDur * 0.88, song.wave, 0.032);
+      }
+
+      const bassNote = song.bass[i];
+      if (bassNote && NOTE_FREQ[bassNote]) {
+        this.playTone(NOTE_FREQ[bassNote], stepDur * 0.92, song.bassWave, 0.048);
+      }
+
+      this.step++;
+      this.timerId = setTimeout(() => this.tick(), stepDur * 1000);
+    },
+
+    start(targetSongIdx, forceSwitch = false) {
+      this.ensureCtx();
+      if (typeof targetSongIdx === 'number' && (!this.userOverrideSong || forceSwitch)) {
+        if (this.songIndex !== targetSongIdx) {
+          this.songIndex = targetSongIdx % CANTOPOP_SONGS.length;
+          this.step = 0;
+        }
+      }
+      updateRadioButtons();
+      if (!save.musicEnabled) return;
+      if (this.timerId) {
+        clearTimeout(this.timerId);
+        this.timerId = null;
+      }
+      this.tick();
+    },
+
+    nextSong() {
+      this.userOverrideSong = true;
+      this.songIndex = (this.songIndex + 1) % CANTOPOP_SONGS.length;
+      this.step = 0;
+      this.ensureCtx();
+      updateRadioButtons();
+      if (save.musicEnabled) {
+        if (this.timerId) clearTimeout(this.timerId);
+        this.tick();
+      }
+    },
+
+    syncForMenu() {
+      if (!this.userOverrideSong) {
+        this.songIndex = 0;
+        this.step = 0;
+      }
+      updateRadioButtons();
+    },
+
+    syncForTrack(trackIndex) {
+      if (!this.userOverrideSong) {
+        this.songIndex = Math.min(CANTOPOP_SONGS.length - 1, Math.max(1, trackIndex + 1));
+        this.step = 0;
+      }
+      updateRadioButtons();
+    }
+  };
+
+  function updateRadioButtons() {
+    const song = CANTOPOP_SONGS[synthRadio.songIndex % CANTOPOP_SONGS.length];
+    const menuMusicBtn = document.getElementById('menu-music-btn');
+    const menuSongBtn = document.getElementById('menu-song-btn');
+    const hudMusicBtn = document.getElementById('hud-music-btn');
+    const hudSongBtn = document.getElementById('hud-song-btn');
+
+    if (menuMusicBtn) {
+      menuMusicBtn.textContent = save.musicEnabled ? '🔊 BGM: ON' : '🔇 BGM: OFF';
+      menuMusicBtn.classList.toggle('on', !!save.musicEnabled);
+    }
+    if (menuSongBtn) {
+      menuSongBtn.textContent = `📻 ${song.label}`;
+    }
+    if (hudMusicBtn) {
+      hudMusicBtn.textContent = save.musicEnabled ? '🔊 ON' : '🔇 OFF';
+      hudMusicBtn.classList.toggle('music-on', !!save.musicEnabled);
+    }
+    if (hudSongBtn) {
+      const shortLabel = song.label.split('•')[0].trim();
+      hudSongBtn.textContent = `📻 ${shortLabel}`;
+    }
   }
 
-  function flashBanner(text, color) {
-    const el = $('countdown');
-    if (bannerTimeout) clearTimeout(bannerTimeout);
-    el.style.display = 'block';
-    el.style.color = color || '#38ef7d';
-    el.textContent = text;
-    bannerTimeout = setTimeout(() => {
-      if (racePhase === 'racing') el.style.display = 'none';
-      el.style.color = '#ffcc33';
-    }, 900);
+  function toggleMusic() {
+    save.musicEnabled = !save.musicEnabled;
+    persistSave();
+    updateRadioButtons();
+    if (save.musicEnabled) {
+      synthRadio.start(synthRadio.songIndex, true);
+    } else if (synthRadio.timerId) {
+      clearTimeout(synthRadio.timerId);
+      synthRadio.timerId = null;
+    }
   }
 
-  // ===== MENU & GARAGE UI =====
-  function initGarage() {
-    const box = $('garage-preview');
-    garageRenderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-    garageRenderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    garageRenderer.setSize(box.clientWidth || 300, box.clientHeight || 165);
-    box.innerHTML = '';
-    box.appendChild(garageRenderer.domElement);
+  // ===== LIGHTING & SKY =====
+  const hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x1e293b, 1.0);
+  scene.add(hemiLight);
+  const sunLight = new THREE.DirectionalLight(0xfffbeb, 1.25);
+  sunLight.position.set(140, 220, 120);
+  scene.add(sunLight);
 
-    garageScene = new THREE.Scene();
-    garageCam = new THREE.PerspectiveCamera(42, (box.clientWidth || 300) / (box.clientHeight || 165), 0.1, 100);
-    garageCam.position.set(5.6, 3.3, 6.2);
-    garageCam.lookAt(0, 1.1, 0);
+  const skyCanvas = document.createElement('canvas');
+  skyCanvas.width = 32; skyCanvas.height = 256;
+  const skyCtx = skyCanvas.getContext('2d');
+  const skyTex = new THREE.CanvasTexture(skyCanvas);
+  const skyDome = new THREE.Mesh(
+    new THREE.SphereGeometry(760, 24, 16),
+    new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide, fog: false })
+  );
+  scene.add(skyDome);
+  const fog = new THREE.FogExp2(0x88b4dc, 0.00145);
+  scene.fog = fog;
 
-    garageScene.add(new THREE.AmbientLight(0xffffff, 0.75));
-    const dl = new THREE.DirectionalLight(0xfff4d6, 0.9);
-    dl.position.set(5, 9, 6);
-    garageScene.add(dl);
-
-    const floor = new THREE.Mesh(
-      new THREE.CylinderGeometry(3.8, 4.1, 0.2, 24),
-      new THREE.MeshLambertMaterial({ color: 0x162447 })
-    );
-    floor.position.y = -0.1;
-    garageScene.add(floor);
-
-    updateGarageVehicle();
+  function resolveTimeOfDay() {
+    if (save.timeMode !== 'auto') return save.timeMode;
+    const h = new Date().getHours();
+    if (h >= 6 && h < 16) return 'morning';
+    if (h >= 16 && h < 19) return 'sunset';
+    return 'night';
   }
 
-  function updateGarageVehicle() {
-    if (garageMesh) garageScene.remove(garageMesh);
-    garageMesh = window.createVehicleMesh(selectedVehicleId);
-    garageScene.add(garageMesh);
-
-    const v = window.getVehicleById(selectedVehicleId);
-    $('stat-speed').style.width = `${v.speedStat}%`;
-    $('val-speed').textContent = v.speedStat;
-    $('stat-accel').style.width = `${v.accelStat}%`;
-    $('val-accel').textContent = v.accelStat;
-    $('stat-handle').style.width = `${v.handleStat}%`;
-    $('val-handle').textContent = v.handleStat;
-    $('veh-note').textContent = `${v.name} (${v.zh}) — ${v.note}`;
+  function applySkyTheme() {
+    const mode = resolveTimeOfDay();
+    const g = skyCtx.createLinearGradient(0, 0, 0, 256);
+    if (mode === 'morning') {
+      g.addColorStop(0, '#3b82f6');
+      g.addColorStop(0.55, '#bae6fd');
+      g.addColorStop(1, '#fef9c3');
+      fog.color.setHex(0xcbe7fb);
+      hemiLight.intensity = 1.15;
+      sunLight.intensity = 1.3;
+    } else if (mode === 'sunset') {
+      g.addColorStop(0, '#1e1b4b');
+      g.addColorStop(0.45, '#be185d');
+      g.addColorStop(0.78, '#fb923c');
+      g.addColorStop(1, '#fde047');
+      fog.color.setHex(0xe07a5f);
+      hemiLight.intensity = 0.9;
+      sunLight.intensity = 1.15;
+    } else {
+      g.addColorStop(0, '#030712');
+      g.addColorStop(0.55, '#0f172a');
+      g.addColorStop(1, '#1e293b');
+      fog.color.setHex(0x0f172a);
+      hemiLight.intensity = 0.65;
+      sunLight.intensity = 0.7;
+    }
+    skyCtx.fillStyle = g;
+    skyCtx.fillRect(0, 0, 32, 256);
+    skyTex.needsUpdate = true;
   }
 
-  function renderTrackList() {
-    const wrap = $('track-list');
-    wrap.innerHTML = '';
-    window.HK_TRACKS.forEach((tr, idx) => {
-      const locked = idx >= unlockedCount;
-      const best = getLeaderboard(tr.id)[0];
-      const div = document.createElement('div');
-      div.className = `track-card${tr.id === selectedTrackId ? ' selected' : ''}${locked ? ' locked' : ''}`;
-      div.innerHTML = `
+  // ===== TEXTURES =====
+  function makeRoadTexture() {
+    const c = document.createElement('canvas');
+    c.width = 512; c.height = 512;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#252a34';
+    ctx.fillRect(0, 0, 512, 512);
+    for (let i = 0; i < 4500; i++) {
+      ctx.fillStyle = i % 2 ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.05)';
+      ctx.fillRect(Math.random() * 512, Math.random() * 512, 2, 2);
+    }
+    ctx.fillStyle = '#e2e8f0';
+    ctx.fillRect(22, 0, 8, 512);
+    ctx.fillRect(482, 0, 8, 512);
+    ctx.fillStyle = '#f8fafc';
+    for (let y = 16; y < 512; y += 64) {
+      ctx.fillRect(172, y, 6, 34);
+      ctx.fillRect(334, y, 6, 34);
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    return tex;
+  }
+  const roadTex = makeRoadTexture();
+
+  function makeBuildingTexture(paletteHex, isMonster) {
+    const c = document.createElement('canvas');
+    c.width = 256; c.height = 512;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = paletteHex;
+    ctx.fillRect(0, 0, 256, 512);
+
+    const cols = isMonster ? 8 : 4;
+    const rows = isMonster ? 24 : 16;
+    const padX = 10, padY = 12;
+    const cellW = (256 - padX * (cols + 1)) / cols;
+    const cellH = (512 - padY * (rows + 1)) / rows;
+
+    for (let r = 0; r < rows; r++) {
+      for (let cl = 0; cl < cols; cl++) {
+        const x = padX + cl * (cellW + padX);
+        const y = padY + r * (cellH + padY);
+        const lit = Math.random() > 0.34;
+        ctx.fillStyle = lit
+          ? (Math.random() > 0.2 ? '#fef08a' : '#7dd3fc')
+          : '#0f172a';
+        ctx.fillRect(x, y, cellW, cellH);
+      }
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    return tex;
+  }
+
+  const bldgTextures = [
+    makeBuildingTexture('#334155', false),
+    makeBuildingTexture('#475569', false),
+    makeBuildingTexture('#1e3a5f', false),
+    makeBuildingTexture('#6b3e3e', true)
+  ];
+
+  function makeSignTexture(lines, bgColor, borderColor) {
+    const c = document.createElement('canvas');
+    c.width = 512; c.height = 160;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = bgColor;
+    ctx.fillRect(0, 0, 512, 160);
+    ctx.strokeStyle = borderColor;
+    ctx.lineWidth = 8;
+    ctx.strokeRect(8, 8, 496, 144);
+    ctx.fillStyle = '#ffffff';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    if (lines.length === 1) {
+      ctx.font = 'bold 50px sans-serif';
+      ctx.fillText(lines[0], 256, 82);
+    } else {
+      ctx.font = 'bold 46px sans-serif';
+      ctx.fillText(lines[0], 256, 54);
+      ctx.font = 'bold 34px sans-serif';
+      ctx.fillStyle = '#fde047';
+      ctx.fillText(lines[1], 256, 112);
+    }
+    return new THREE.CanvasTexture(c);
+  }
+
+  // ===== GARAGE 3D PREVIEW =====
+  const garageEl = document.getElementById('garage-preview');
+  const gRenderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+  gRenderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  garageEl.appendChild(gRenderer.domElement);
+  const gScene = new THREE.Scene();
+  const gCam = new THREE.PerspectiveCamera(45, 2, 0.1, 60);
+  gCam.position.set(3.4, 2.1, 4.2);
+  gCam.lookAt(0, 0.55, 0);
+  gScene.add(new THREE.HemisphereLight(0xffffff, 0x1e293b, 1.3));
+  const gDir = new THREE.DirectionalLight(0xffffff, 1.1);
+  gDir.position.set(4, 7, 5);
+  gScene.add(gDir);
+
+  const turntable = new THREE.Mesh(
+    new THREE.CylinderGeometry(2.1, 2.25, 0.18, 32),
+    new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.5, roughness: 0.4 })
+  );
+  turntable.position.y = -0.09;
+  gScene.add(turntable);
+
+  let garageCarMesh = null;
+  function resizeGarage() {
+    const w = garageEl.clientWidth || 300;
+    const h = garageEl.clientHeight || 165;
+    gRenderer.setSize(w, h);
+    gCam.aspect = w / h;
+    gCam.updateProjectionMatrix();
+  }
+  resizeGarage();
+
+  function buildVehicleMesh(carSpec) {
+    const grp = new THREE.Group();
+    const bodyMat = new THREE.MeshStandardMaterial({ color: carSpec.color, metalness: 0.35, roughness: 0.35 });
+    const cabinMat = new THREE.MeshStandardMaterial({ color: carSpec.roofColor || 0xe2e8f0, metalness: 0.2, roughness: 0.3 });
+    const glassMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.8, roughness: 0.15 });
+
+    const chassis = new THREE.Mesh(new THREE.BoxGeometry(1.76, 0.56, 3.85), bodyMat);
+    chassis.position.y = 0.52;
+    grp.add(chassis);
+
+    const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.52, 0.52, 1.85), cabinMat);
+    cabin.position.set(0, 1.02, -0.15);
+    grp.add(cabin);
+
+    const windshield = new THREE.Mesh(new THREE.BoxGeometry(1.44, 0.42, 0.12), glassMat);
+    windshield.position.set(0, 0.98, 0.78);
+    windshield.rotation.x = -0.35;
+    grp.add(windshield);
+
+    const hlMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+    const tlMat = new THREE.MeshBasicMaterial({ color: 0xff2a4b });
+    [-0.62, 0.62].forEach((x) => {
+      const hl = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.16, 0.08), hlMat);
+      hl.position.set(x, 0.58, 1.94);
+      grp.add(hl);
+      const tl = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.16, 0.08), tlMat);
+      tl.position.set(x, 0.58, -1.94);
+      grp.add(tl);
+    });
+
+    if (carSpec.hasLightbar) {
+      const bar = new THREE.Mesh(
+        new THREE.BoxGeometry(1.1, 0.16, 0.26),
+        new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
+      );
+      bar.position.set(0, 1.35, -0.1);
+      grp.add(bar);
+    }
+
+    const wheelGeo = new THREE.CylinderGeometry(0.36, 0.36, 0.28, 16);
+    wheelGeo.rotateZ(Math.PI / 2);
+    const wheelMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.85 });
+    [[-0.92, 0.36, 1.22], [0.92, 0.36, 1.22], [-0.92, 0.36, -1.22], [0.92, 0.36, -1.22]].forEach(([wx, wy, wz]) => {
+      const w = new THREE.Mesh(wheelGeo, wheelMat);
+      w.position.set(wx, wy, wz);
+      grp.add(w);
+    });
+
+    return grp;
+  }
+
+  function refreshGaragePreview() {
+    const cars = window.HK_CARS || [];
+    const car = cars[save.selectedCarIdx] || cars[0];
+    if (!car) return;
+    if (garageCarMesh) gScene.remove(garageCarMesh);
+    garageCarMesh = buildVehicleMesh(car);
+    gScene.add(garageCarMesh);
+
+    document.getElementById('stat-speed').style.width = `${car.topSpeed}%`;
+    document.getElementById('stat-accel').style.width = `${car.accel}%`;
+    document.getElementById('stat-handle').style.width = `${car.handling}%`;
+    document.getElementById('val-speed').textContent = car.topSpeed;
+    document.getElementById('val-accel').textContent = car.accel;
+    document.getElementById('val-handle').textContent = car.handling;
+    document.getElementById('veh-note').textContent = car.note || '';
+  }
+
+  // ===== MENU UI (TIER TABS + 12 CIRCUITS) =====
+  let activeTierTab = 1;
+
+  function syncTierTabToSelectedTrack() {
+    const tracks = window.HK_TRACKS || [];
+    const cur = tracks[save.selectedTrackIdx];
+    if (cur && cur.tier) activeTierTab = cur.tier;
+  }
+
+  function renderTierTabs() {
+    document.querySelectorAll('#tier-tabs .tier-tab').forEach((btn) => {
+      const t = Number(btn.dataset.tier);
+      btn.classList.toggle('active', t === activeTierTab);
+    });
+  }
+
+  function renderMenuLists() {
+    const tracks = window.HK_TRACKS || [];
+    const cars = window.HK_CARS || [];
+    const trackListEl = document.getElementById('track-list');
+    trackListEl.innerHTML = '';
+
+    tracks.forEach((tr, idx) => {
+      if ((tr.tier || 1) !== activeTierTab) return;
+      const locked = idx > save.unlockedIdx;
+      const card = document.createElement('div');
+      card.className = 'track-card' + (idx === save.selectedTrackIdx ? ' selected' : '') + (locked ? ' locked' : '');
+      const lb = save.leaderboards[tr.id] || [];
+      const bestStr = lb.length ? `Best: ${lb[0].time.toFixed(2)}s (${lb[0].name})` : 'No record yet';
+      card.innerHTML = `
         <div class="track-top">
-          <span class="stars">${tr.starText}</span>
+          <span class="stars">${tr.starText || '★'}</span>
           <span>${locked ? '🔒 LOCKED' : 'UNLOCKED'}</span>
         </div>
-        <div class="track-name">${tr.name}</div>
+        <div class="track-name">${idx + 1}. ${tr.name}</div>
         <div class="track-sub">${tr.subtitle}</div>
-        <div class="track-best">${best ? `Best: ${formatTime(best.time)} (${best.name})` : 'No record yet'}</div>
+        <div class="track-song">♪ ${tr.songTitle || ''} • AI ${Math.round((tr.aiPace || 1) * 100)}%</div>
+        <div class="track-best">${bestStr}</div>
       `;
-      div.onclick = () => {
+      card.addEventListener('click', () => {
+        synthRadio.ensureCtx();
         if (locked) return;
-        selectedTrackId = tr.id;
-        renderTrackList();
-      };
-      wrap.appendChild(div);
+        save.selectedTrackIdx = idx;
+        persistSave();
+        synthRadio.syncForTrack(idx);
+        synthRadio.start(idx + 1, !synthRadio.userOverrideSong);
+        renderMenuLists();
+        buildWorldForTrack(idx);
+      });
+      trackListEl.appendChild(card);
+    });
+
+    const vehStripEl = document.getElementById('vehicle-strip');
+    vehStripEl.innerHTML = '';
+    cars.forEach((c, idx) => {
+      const chip = document.createElement('button');
+      chip.className = 'veh-chip' + (idx === save.selectedCarIdx ? ' selected' : '');
+      chip.textContent = c.name;
+      chip.addEventListener('click', () => {
+        synthRadio.ensureCtx();
+        save.selectedCarIdx = idx;
+        persistSave();
+        renderMenuLists();
+        refreshGaragePreview();
+      });
+      vehStripEl.appendChild(chip);
     });
   }
 
-  function renderVehicleStrip() {
-    const wrap = $('vehicle-strip');
-    wrap.innerHTML = '';
-    window.HK_VEHICLES.forEach(v => {
-      const btn = document.createElement('button');
-      btn.className = `veh-chip${v.id === selectedVehicleId ? ' selected' : ''}`;
-      btn.textContent = `${v.shortName} (${v.zh})`;
-      btn.onclick = () => {
-        selectedVehicleId = v.id;
-        renderVehicleStrip();
-        updateGarageVehicle();
-      };
-      wrap.appendChild(btn);
+  document.querySelectorAll('#tier-tabs .tier-tab').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      synthRadio.ensureCtx();
+      activeTierTab = Number(btn.dataset.tier);
+      renderTierTabs();
+      renderMenuLists();
     });
+  });
+
+  document.querySelectorAll('#time-bar .pill-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      synthRadio.ensureCtx();
+      document.querySelectorAll('#time-bar .pill-btn').forEach((b) => b.classList.remove('active'));
+      btn.classList.add('active');
+      save.timeMode = btn.dataset.time;
+      persistSave();
+      applySkyTheme();
+    });
+  });
+
+  document.getElementById('menu-music-btn').addEventListener('click', toggleMusic);
+  document.getElementById('hud-music-btn').addEventListener('click', toggleMusic);
+  document.getElementById('menu-song-btn').addEventListener('click', () => synthRadio.nextSong());
+  document.getElementById('hud-song-btn').addEventListener('click', () => synthRadio.nextSong());
+
+  document.getElementById('unlock-all-btn').addEventListener('click', () => {
+    synthRadio.ensureCtx();
+    const tracks = window.HK_TRACKS || [];
+    save.unlockedIdx = Math.max(0, tracks.length - 1);
+    persistSave();
+    renderMenuLists();
+  });
+
+  // ===== TRACK SPLINE & WORLD BUILDER =====
+  const worldGroup = new THREE.Group();
+  scene.add(worldGroup);
+
+  let currentSpline = null;
+  let currentTrack = null;
+  let trackSamples = [];
+  const SAMPLE_COUNT = 420;
+  let roadHalfWidth = 8.4;
+
+  function clearWorldGroup() {
+    while (worldGroup.children.length > 0) {
+      worldGroup.remove(worldGroup.children[0]);
+    }
   }
 
-  // ===== TRACK PROJECTION =====
-  function projectToTrack(x, z, hintIdx) {
-    const pts = trackData.pts;
-    const N = pts.length;
-    let bestIdx = hintIdx;
+  function buildTrackSamples(spline, halfW) {
+    const pts = spline.getSpacedPoints(SAMPLE_COUNT);
+    const samples = [];
+    let totalLen = 0;
+    for (let i = 0; i < SAMPLE_COUNT; i++) {
+      const p = pts[i];
+      const next = pts[(i + 1) % SAMPLE_COUNT];
+      const prev = pts[(i - 1 + SAMPLE_COUNT) % SAMPLE_COUNT];
+      const segLen = p.distanceTo(next);
+      const tangent = new THREE.Vector3().subVectors(next, prev).normalize();
+      const right = new THREE.Vector3(-tangent.z, 0, tangent.x).normalize();
+
+      const t1 = spline.getTangentAt(i / SAMPLE_COUNT);
+      const t2 = spline.getTangentAt(((i + 8) % SAMPLE_COUNT) / SAMPLE_COUNT);
+      const angDiff = Math.atan2(t1.x * t2.z - t1.z * t2.x, t1.x * t2.x + t1.z * t2.z);
+
+      samples.push({
+        idx: i,
+        t: i / SAMPLE_COUNT,
+        dist: totalLen,
+        pos: p.clone(),
+        tangent,
+        right,
+        curvature: angDiff,
+        halfW
+      });
+      totalLen += segLen;
+    }
+    return { samples, totalLen };
+  }
+
+  let splineData = { samples: [], totalLen: 1000 };
+
+  function buildWorldForTrack(trackIdx) {
+    clearWorldGroup();
+    applySkyTheme();
+
+    const tracks = window.HK_TRACKS || [];
+    currentTrack = tracks[trackIdx] || tracks[0];
+    roadHalfWidth = currentTrack.roadHalfWidth || 8.4;
+
+    const cp3 = currentTrack.controlPoints.map(([x, z]) => new THREE.Vector3(x, 0, z));
+    currentSpline = new THREE.CatmullRomCurve3(cp3, true, 'catmullrom', 0.5);
+    splineData = buildTrackSamples(currentSpline, roadHalfWidth);
+
+    const groundColor = currentTrack.tier === 3 ? 0x1b3828 : (currentTrack.tier === 2 ? 0x183442 : 0x1a2e25);
+    const ground = new THREE.Mesh(
+      new THREE.PlaneGeometry(2200, 2200),
+      new THREE.MeshLambertMaterial({ color: groundColor })
+    );
+    ground.rotation.x = -Math.PI / 2;
+    ground.position.y = -0.15;
+    worldGroup.add(ground);
+
+    const segs = 280;
+    const roadGeo = new THREE.BufferGeometry();
+    const positions = [];
+    const uvs = [];
+    const indices = [];
+    for (let i = 0; i <= segs; i++) {
+      const u = i / segs;
+      const p = currentSpline.getPointAt(u);
+      const tan = currentSpline.getTangentAt(u).normalize();
+      const right = new THREE.Vector3(-tan.z, 0, tan.x).normalize();
+      const lx = p.x - right.x * roadHalfWidth;
+      const lz = p.z - right.z * roadHalfWidth;
+      const rx = p.x + right.x * roadHalfWidth;
+      const rz = p.z + right.z * roadHalfWidth;
+      positions.push(lx, 0.02, lz, rx, 0.02, rz);
+      uvs.push(0, u * 48, 1, u * 48);
+      if (i < segs) {
+        const a = i * 2;
+        const b = a + 1;
+        const c = a + 2;
+        const d = a + 3;
+        indices.push(a, c, b, b, c, d);
+      }
+    }
+    roadGeo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    roadGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    roadGeo.setIndex(indices);
+    roadGeo.computeVertexNormals();
+    const roadMat = new THREE.MeshLambertMaterial({ map: roadTex });
+    worldGroup.add(new THREE.Mesh(roadGeo, roadMat));
+
+    const railMat = new THREE.MeshLambertMaterial({ color: 0xcbd5e1 });
+    const postMat = new THREE.MeshLambertMaterial({ color: 0x64748b });
+    for (let i = 0; i < segs; i += 2) {
+      const u1 = i / segs;
+      const u2 = (i + 2) / segs;
+      const p1 = currentSpline.getPointAt(u1);
+      const p2 = currentSpline.getPointAt(u2);
+      const t1 = currentSpline.getTangentAt(u1).normalize();
+      const r1 = new THREE.Vector3(-t1.z, 0, t1.x).normalize();
+
+      [-1, 1].forEach((side) => {
+        const off = roadHalfWidth + 0.55;
+        const a = new THREE.Vector3(p1.x + r1.x * side * off, 0.55, p1.z + r1.z * side * off);
+        const b = new THREE.Vector3(p2.x + r1.x * side * off, 0.55, p2.z + r1.z * side * off);
+        const len = a.distanceTo(b);
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.24, len + 0.08), railMat);
+        rail.position.copy(a).lerp(b, 0.5);
+        rail.lookAt(b);
+        worldGroup.add(rail);
+
+        if (i % 6 === 0) {
+          const post = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.7, 0.16), postMat);
+          post.position.set(a.x, 0.35, a.z);
+          worldGroup.add(post);
+        }
+      });
+    }
+
+    const startPt = currentSpline.getPointAt(0);
+    const startTan = currentSpline.getTangentAt(0).normalize();
+    const gantry = new THREE.Group();
+    const pillarGeo = new THREE.BoxGeometry(0.6, 6.5, 0.6);
+    const pillarMat = new THREE.MeshLambertMaterial({ color: 0xf59e0b });
+    const leftP = new THREE.Mesh(pillarGeo, pillarMat);
+    const rightP = new THREE.Mesh(pillarGeo, pillarMat);
+    const rVec = new THREE.Vector3(-startTan.z, 0, startTan.x).normalize();
+    leftP.position.set(-rVec.x * (roadHalfWidth + 0.8), 3.25, -rVec.z * (roadHalfWidth + 0.8));
+    rightP.position.set(rVec.x * (roadHalfWidth + 0.8), 3.25, rVec.z * (roadHalfWidth + 0.8));
+    const banner = new THREE.Mesh(
+      new THREE.BoxGeometry(roadHalfWidth * 2 + 2.2, 1.2, 0.4),
+      new THREE.MeshBasicMaterial({ color: 0x0a7d4f })
+    );
+    banner.position.set(0, 5.8, 0);
+    gantry.add(leftP, rightP, banner);
+    gantry.position.copy(startPt);
+    gantry.lookAt(startPt.clone().add(startTan));
+    worldGroup.add(gantry);
+
+    const signSpecs = [
+      { t: 0.12, lines: [currentTrack.name.toUpperCase(), `TIER ${currentTrack.tier || 1} • ${currentTrack.starText || ''}`], bg: '#0a7d4f', br: '#fde047' },
+      { t: 0.42, lines: ['MTR / EXPRESSWAY', 'KEEP LEFT • 80 KM/H'], bg: '#0f4c81', br: '#38bdf8' },
+      { t: 0.72, lines: ['CANTONOPOP FM', (currentTrack.songTitle || 'HK RETRO').toUpperCase()], bg: '#7c2d12', br: '#fbbf24' }
+    ];
+    signSpecs.forEach((sp) => {
+      const p = currentSpline.getPointAt(sp.t);
+      const tan = currentSpline.getTangentAt(sp.t).normalize();
+      const rv = new THREE.Vector3(-tan.z, 0, tan.x).normalize();
+      const tex = makeSignTexture(sp.lines, sp.bg, sp.br);
+      const board = new THREE.Mesh(
+        new THREE.BoxGeometry(6.8, 2.1, 0.25),
+        new THREE.MeshBasicMaterial({ map: tex })
+      );
+      board.position.set(p.x + rv.x * (roadHalfWidth + 4.2), 3.2, p.z + rv.z * (roadHalfWidth + 4.2));
+      board.lookAt(board.position.clone().add(rv));
+      worldGroup.add(board);
+    });
+
+    const bldgCount = currentTrack.tier === 3 ? 44 : 66;
+    for (let i = 0; i < bldgCount; i++) {
+      const u = (i / bldgCount + 0.03) % 1;
+      const p = currentSpline.getPointAt(u);
+      const tan = currentSpline.getTangentAt(u).normalize();
+      const rv = new THREE.Vector3(-tan.z, 0, tan.x).normalize();
+      const side = (i % 2 === 0) ? 1 : -1;
+      const minDist = roadHalfWidth + (currentTrack.tier === 3 ? 16 : 12);
+      const dist = minDist + ((i * 37) % 34);
+      const bx = p.x + rv.x * side * dist;
+      const bz = p.z + rv.z * side * dist;
+
+      let tooClose = false;
+      for (let k = 0; k < splineData.samples.length; k += 6) {
+        if (splineData.samples[k].pos.distanceToSquared(new THREE.Vector3(bx, 0, bz)) < (roadHalfWidth + 7) ** 2) {
+          tooClose = true;
+          break;
+        }
+      }
+      if (tooClose) continue;
+
+      const isMonster = (i % 9 === 0) && currentTrack.tier !== 3;
+      const w = isMonster ? 14 : (9 + ((i * 7) % 10));
+      const d = isMonster ? 12 : (9 + ((i * 11) % 10));
+      const h = currentTrack.tier === 3
+        ? (12 + ((i * 13) % 24))
+        : (isMonster ? 44 : (22 + ((i * 19) % 58)));
+      const tex = bldgTextures[isMonster ? 3 : (i % 3)];
+      const bMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(w, h, d),
+        new THREE.MeshLambertMaterial({ map: tex })
+      );
+      bMesh.position.set(bx, h / 2 - 0.1, bz);
+      bMesh.rotation.y = ((i * 0.7) % (Math.PI * 2));
+      worldGroup.add(bMesh);
+    }
+
+    if (currentTrack.hasTrams) {
+      const tramGroup = new THREE.Group();
+      const tramBody = new THREE.Mesh(
+        new THREE.BoxGeometry(2.1, 2.8, 7.2),
+        new THREE.MeshLambertMaterial({ color: 0x0a7d4f })
+      );
+      tramBody.position.y = 1.5;
+      const tramRoof = new THREE.Mesh(
+        new THREE.BoxGeometry(2.2, 0.35, 7.4),
+        new THREE.MeshLambertMaterial({ color: 0xfacc15 })
+      );
+      tramRoof.position.y = 3.0;
+      tramGroup.add(tramBody, tramRoof);
+      const tp = currentSpline.getPointAt(0.25);
+      const tt = currentSpline.getTangentAt(0.25).normalize();
+      const trv = new THREE.Vector3(-tt.z, 0, tt.x).normalize();
+      tramGroup.position.set(tp.x - trv.x * 2.5, 0, tp.z - trv.z * 2.5);
+      tramGroup.lookAt(tramGroup.position.clone().add(tt));
+      worldGroup.add(tramGroup);
+    }
+  }
+
+  // ===== RACERS & PROGRESSIVE AI =====
+  const racers = [];
+  let playerRacer = null;
+
+  function createRacerEntity(carSpec, isPlayer, laneOffset, aiIdx) {
+    const mesh = buildVehicleMesh(carSpec);
+    worldGroup.add(mesh);
+    const tierScale = ((currentTrack && currentTrack.tier) || 1) - 1;
+    const basePace = (currentTrack && currentTrack.aiPace) || 1.0;
+    return {
+      isPlayer,
+      carSpec,
+      mesh,
+      s: 0,
+      lateral: laneOffset,
+      speed: 0,
+      steerAngle: 0,
+      lap: 1,
+      maxSampleReached: 0,
+      finished: false,
+      finishTime: 0,
+      aiBaseSpeed: (39 + tierScale * 3.5 + (aiIdx % 4) * 1.15) * basePace,
+      aiTargetLane: laneOffset,
+      aiLaneTimer: 1.5 + aiIdx * 0.6
+    };
+  }
+
+  function findClosestSample(pos, hintIdx) {
+    const samples = splineData.samples;
+    const n = samples.length;
+    let bestIdx = 0;
     let bestDistSq = Infinity;
-
-    for (let offset = -20; offset <= 20; offset++) {
-      const i = (hintIdx + offset + N) % N;
-      const dx = x - pts[i].x;
-      const dz = z - pts[i].z;
-      const dSq = dx * dx + dz * dz;
+    if (typeof hintIdx === 'number' && hintIdx >= 0) {
+      for (let offset = -35; offset <= 35; offset++) {
+        const idx = (hintIdx + offset + n) % n;
+        const dSq = samples[idx].pos.distanceToSquared(pos);
+        if (dSq < bestDistSq) {
+          bestDistSq = dSq;
+          bestIdx = idx;
+        }
+      }
+      if (bestDistSq < 420) return bestIdx;
+    }
+    for (let i = 0; i < n; i++) {
+      const dSq = samples[i].pos.distanceToSquared(pos);
       if (dSq < bestDistSq) {
         bestDistSq = dSq;
         bestIdx = i;
       }
     }
-
-    const p = pts[bestIdx];
-    const tan = trackData.tangents[bestIdx];
-    const right = trackData.rights[bestIdx];
-    const relX = x - p.x;
-    const relZ = z - p.z;
-
-    const along = relX * tan.x + relZ * tan.z;
-    const lat = relX * right.x + relZ * right.z;
-    const segLen = trackData.totalLength / N;
-    const localS = ((bestIdx * segLen + along) % trackData.totalLength + trackData.totalLength) % trackData.totalLength;
-
-    return { segIdx: bestIdx, localS, lat, pos: p, tan, right, t: localS / trackData.totalLength };
+    return bestIdx;
   }
 
-  function angleDiff(a, b) {
-    let d = a - b;
-    while (d > Math.PI) d -= Math.PI * 2;
-    while (d < -Math.PI) d += Math.PI * 2;
-    return d;
+  function positionRacerOnTrack(racer) {
+    const totalLen = splineData.totalLen;
+    const wrappedS = ((racer.s % totalLen) + totalLen) % totalLen;
+    const u = wrappedS / totalLen;
+    const sampleIdx = Math.min(SAMPLE_COUNT - 1, Math.floor(u * SAMPLE_COUNT));
+    const sm = splineData.samples[sampleIdx];
+
+    const maxLat = roadHalfWidth - 1.35;
+    racer.lateral = Math.max(-maxLat, Math.min(maxLat, racer.lateral));
+
+    const wx = sm.pos.x + sm.right.x * racer.lateral;
+    const wz = sm.pos.z + sm.right.z * racer.lateral;
+    racer.mesh.position.set(wx, 0.02, wz);
+
+    const lookPt = new THREE.Vector3(
+      wx + sm.tangent.x * 6 - sm.right.x * racer.steerAngle * 2.2,
+      0.02,
+      wz + sm.tangent.z * 6 - sm.right.z * racer.steerAngle * 2.2
+    );
+    racer.mesh.lookAt(lookPt);
+    return sampleIdx;
   }
 
-  // ===== RACE SETUP =====
-  function initRenderer() {
-    renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    handleResize();
-  }
+  // ===== INPUTS =====
+  const keys = { left: false, right: false, gas: false, brake: false };
+  let autoGas = false;
 
-  function handleResize() {
-    const w = window.innerWidth;
-    const h = window.innerHeight;
-    if (renderer) renderer.setSize(w, h, false);
-    if (camera) {
-      camera.aspect = w / h;
-      camera.updateProjectionMatrix();
+  window.addEventListener('keydown', (e) => {
+    if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) {
+      e.preventDefault();
     }
-    const isTouch = ('ontouchstart' in window) || navigator.maxTouchPoints > 0 || w < 820;
-    document.body.classList.toggle('touch-mode', isTouch);
+    if (e.code === 'ArrowLeft' || e.code === 'KeyA') keys.left = true;
+    if (e.code === 'ArrowRight' || e.code === 'KeyD') keys.right = true;
+    if (e.code === 'ArrowUp' || e.code === 'KeyW') keys.gas = true;
+    if (e.code === 'ArrowDown' || e.code === 'KeyS') keys.brake = true;
+    if (e.code === 'KeyM') toggleMusic();
+    if (e.code === 'KeyN') synthRadio.nextSong();
+  });
 
-    if (garageRenderer) {
-      const box = $('garage-preview');
-      if (box && box.clientWidth > 0) {
-        garageRenderer.setSize(box.clientWidth, box.clientHeight);
-        garageCam.aspect = box.clientWidth / box.clientHeight;
-        garageCam.updateProjectionMatrix();
-      }
-    }
+  window.addEventListener('keyup', (e) => {
+    if (e.code === 'ArrowLeft' || e.code === 'KeyA') keys.left = false;
+    if (e.code === 'ArrowRight' || e.code === 'KeyD') keys.right = false;
+    if (e.code === 'ArrowUp' || e.code === 'KeyW') keys.gas = false;
+    if (e.code === 'ArrowDown' || e.code === 'KeyS') keys.brake = false;
+  });
+
+  function bindTouchBtn(id, prop) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    const setState = (val) => {
+      synthRadio.ensureCtx();
+      keys[prop] = val;
+      el.classList.toggle('active', val);
+    };
+    el.addEventListener('pointerdown', (e) => { e.preventDefault(); setState(true); });
+    el.addEventListener('pointerup', (e) => { e.preventDefault(); setState(false); });
+    el.addEventListener('pointercancel', () => setState(false));
+    el.addEventListener('pointerleave', () => setState(false));
   }
+  bindTouchBtn('btn-left', 'left');
+  bindTouchBtn('btn-right', 'right');
+  bindTouchBtn('btn-gas', 'gas');
+  bindTouchBtn('btn-brake', 'brake');
+
+  const autoBtn = document.getElementById('btn-auto');
+  if (autoBtn) {
+    autoBtn.addEventListener('click', () => {
+      synthRadio.ensureCtx();
+      autoGas = !autoGas;
+      autoBtn.classList.toggle('on', autoGas);
+    });
+  }
+
+  // ===== RACE STATE & LOOP =====
+  const TOTAL_LAPS = 2;
+  let gameState = 'menu';
+  let countdownTimer = 0;
+  let raceElapsed = 0;
+  let checkpointTimer = 35;
+  let lastCheckpointIndex = 0;
+  let lastPlayerSample = 0;
+
+  const menuEl = document.getElementById('menu-overlay');
+  const hudEl = document.getElementById('hud');
+  const countdownEl = document.getElementById('countdown');
+  const finishModal = document.getElementById('finish-modal');
+  const lbModal = document.getElementById('lb-modal');
 
   function startRace() {
-    const trackDef = window.HK_TRACKS.find(t => t.id === selectedTrackId) || window.HK_TRACKS[0];
-    const preset = getSkyPreset();
+    synthRadio.ensureCtx();
+    finishModal.classList.remove('open');
+    lbModal.classList.remove('open');
 
-    scene = new THREE.Scene();
-    scene.background = new THREE.Color(preset.sky);
-    scene.fog = new THREE.Fog(preset.fog, 420, 1650);
+    buildWorldForTrack(save.selectedTrackIdx);
+    racers.forEach((r) => worldGroup.remove(r.mesh));
+    racers.length = 0;
 
-    camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.5, 2200);
+    const cars = window.HK_CARS || [];
+    const pCar = cars[save.selectedCarIdx] || cars[0];
 
-    scene.add(new THREE.AmbientLight(preset.amb, preset.ambInt));
-    const sun = new THREE.DirectionalLight(preset.sun, preset.sunInt);
-    sun.position.set(160, 260, 140);
-    scene.add(sun);
-
-    trackData = window.buildTrackData(trackDef);
-    trackSceneObjs = window.buildTrackScene(scene, trackData, preset.isNight);
-
-    racers = [];
-    const aiPool = window.HK_VEHICLES.filter(v => v.id !== selectedVehicleId);
-    const gridVehicles = [];
-    for (let i = 0; i < 7; i++) gridVehicles.push(aiPool[i % aiPool.length]);
-    gridVehicles.push(window.getVehicleById(selectedVehicleId)); // Player = P8
-
-    const N = trackData.pts.length;
-    for (let i = 0; i < 8; i++) {
-      const v = gridVehicles[i];
-      const isPlayer = (i === 7);
-      const row = Math.floor(i / 2);
-      const col = i % 2;
-      const startS = -8 - row * 10.5 - (col * 3.5);
-      const startLat = col === 0 ? -3.0 : 3.0;
-
-      const sp = trackData.sampleAt(startS);
-      const wx = sp.pos.x + sp.right.x * startLat;
-      const wz = sp.pos.z + sp.right.z * startLat;
-      const heading = Math.atan2(sp.tan.x, sp.tan.z);
-      const wrappedLocalS = ((startS % trackData.totalLength) + trackData.totalLength) % trackData.totalLength;
-      const startSegIdx = Math.floor((wrappedLocalS / trackData.totalLength) * N) % N;
-
-      const mesh = window.createVehicleMesh(v.id);
-      mesh.position.set(wx, 0.05, wz);
-      mesh.rotation.y = heading;
-      scene.add(mesh);
-
-      const r = {
-        isPlayer,
-        vehicle: v,
-        mesh,
-        s: startS,
-        prevLocalS: wrappedLocalS,
-        segIdx: startSegIdx,
-        lat: startLat,
-        worldX: wx,
-        worldZ: wz,
-        heading,
-        speed: 0,
-        latVel: 0,
-        wobble: 0,
-        sample: sp,
-        preferredLane: startLat + (Math.random() - 0.5) * 1.1,
-        aiSkill: trackDef.aiPace * (0.94 + (7 - i) * 0.014),
-        finished: false
-      };
-      racers.push(r);
-      if (isPlayer) {
-        playerRacer = r;
-        camHeading = heading;
-      }
+    const lanes = [-3.2, -1.9, -0.6, 0.7, 2.0, 3.3, -2.5, 1.3];
+    for (let i = 0; i < 7; i++) {
+      const aiCar = cars[(save.selectedCarIdx + i + 1) % cars.length] || pCar;
+      const ai = createRacerEntity(aiCar, false, lanes[i % lanes.length], i);
+      ai.s = 14 + i * 3.2;
+      positionRacerOnTrack(ai);
+      racers.push(ai);
     }
 
-    isRacing = true;
-    racePhase = 'countdown';
-    countdownTimer = 3.2;
-    raceTime = 0;
-    checkpointTimer = Math.max(42, Math.round(trackData.totalLength / 42));
-    lastCheckpointIndex = 0;
-    nextTrackIdToPlay = null;
+    playerRacer = createRacerEntity(pCar, true, 0, 7);
+    playerRacer.s = 4;
+    lastPlayerSample = positionRacerOnTrack(playerRacer);
+    racers.push(playerRacer);
 
-    $('menu-overlay').classList.add('hidden');
-    $('finish-modal').classList.remove('open');
-    $('hud').classList.add('active');
-    $('hud-veh').textContent = playerRacer.vehicle.shortName;
-    $('countdown').style.display = 'block';
-    $('countdown').style.color = '#ffcc33';
-    $('countdown').textContent = '3';
+    raceElapsed = 0;
+    checkpointTimer = (currentTrack && currentTrack.checkpointTime) || 35;
+    lastCheckpointIndex = 0;
+    countdownTimer = 3.0;
+    gameState = 'countdown';
+
+    menuEl.classList.add('hidden');
+    hudEl.classList.add('active');
+    document.getElementById('hud-veh').textContent = pCar.name;
+
+    synthRadio.syncForTrack(save.selectedTrackIdx);
+    synthRadio.start(save.selectedTrackIdx + 1, !synthRadio.userOverrideSong);
   }
 
-  // ===== PHYSICS & AI STEP =====
-  function stepRace(dt) {
-    if (racePhase === 'countdown') {
-      countdownTimer -= dt;
-      const lights = trackSceneObjs.startLights;
-      if (countdownTimer > 2.1) {
-        $('countdown').textContent = '3';
-        lights[0].color.setHex(0xff2e44);
-      } else if (countdownTimer > 1.1) {
-        $('countdown').textContent = '2';
-        lights[0].color.setHex(0xff2e44);
-        lights[1].color.setHex(0xff2e44);
-      } else if (countdownTimer > 0.1) {
-        $('countdown').textContent = '1';
-        lights[0].color.setHex(0xff2e44);
-        lights[1].color.setHex(0xff2e44);
-        lights[2].color.setHex(0xff2e44);
+  function returnToMenu() {
+    gameState = 'menu';
+    finishModal.classList.remove('open');
+    lbModal.classList.remove('open');
+    hudEl.classList.remove('active');
+    menuEl.classList.remove('hidden');
+    syncTierTabToSelectedTrack();
+    renderTierTabs();
+    renderMenuLists();
+    refreshGaragePreview();
+    buildWorldForTrack(save.selectedTrackIdx);
+    synthRadio.syncForMenu();
+    synthRadio.start(0, !synthRadio.userOverrideSong);
+  }
+
+  document.getElementById('start-race-btn').addEventListener('click', startRace);
+  document.getElementById('quit-btn').addEventListener('click', returnToMenu);
+  document.getElementById('finish-menu-btn').addEventListener('click', returnToMenu);
+  document.getElementById('finish-retry-btn').addEventListener('click', startRace);
+
+  document.getElementById('finish-next-btn').addEventListener('click', () => {
+    const tracks = window.HK_TRACKS || [];
+    const nextIdx = Math.min(tracks.length - 1, save.selectedTrackIdx + 1);
+    save.selectedTrackIdx = nextIdx;
+    if (nextIdx > save.unlockedIdx) save.unlockedIdx = nextIdx;
+    persistSave();
+    startRace();
+  });
+
+  function showFinishModal(isGameOver, reason) {
+    gameState = 'finished';
+    finishModal.classList.add('open');
+    const titleEl = document.getElementById('finish-title');
+    const sumEl = document.getElementById('finish-summary');
+    const unlockEl = document.getElementById('finish-unlock');
+    const initWrap = document.getElementById('initials-wrap');
+    const nextBtn = document.getElementById('finish-next-btn');
+    const initInput = document.getElementById('initials-input');
+    initInput.value = save.initials || 'HKG';
+
+    const pos = computePlayerPosition();
+    const tracks = window.HK_TRACKS || [];
+    const hasNext = save.selectedTrackIdx + 1 < tracks.length;
+
+    if (isGameOver) {
+      titleEl.textContent = 'CHECKPOINT EXPIRED';
+      titleEl.style.color = '#ff4757';
+      sumEl.textContent = reason || 'Out of time before next checkpoint. Tap brake before sharp corners!';
+      unlockEl.textContent = '';
+      initWrap.style.display = 'none';
+      nextBtn.style.display = 'none';
+    } else {
+      titleEl.textContent = 'FINISH!';
+      titleEl.style.color = '#ffcc33';
+      sumEl.textContent = `Position: ${pos}/8 • Total Time: ${raceElapsed.toFixed(2)}s`;
+      initWrap.style.display = 'flex';
+
+      let unlockedMsg = '';
+      if (pos <= 3 && hasNext) {
+        const nextIdx = save.selectedTrackIdx + 1;
+        if (nextIdx > save.unlockedIdx) {
+          save.unlockedIdx = nextIdx;
+          persistSave();
+          unlockedMsg = `Unlocked: ${tracks[nextIdx].name}!`;
+        }
+        nextBtn.style.display = 'inline-block';
       } else {
-        racePhase = 'racing';
-        $('countdown').textContent = 'GO!';
-        lights.forEach(l => l.color.setHex(0x2ecc71));
-        setTimeout(() => { if (racePhase === 'racing') $('countdown').style.display = 'none'; }, 750);
+        nextBtn.style.display = 'none';
       }
-      updateCamera(dt);
+      unlockEl.textContent = unlockedMsg;
+    }
+  }
+
+  document.getElementById('save-score-btn').addEventListener('click', () => {
+    const code = (document.getElementById('initials-input').value || 'HKG').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 3) || 'HKG';
+    save.initials = code;
+    const trId = (currentTrack && currentTrack.id) || 'iec';
+    const carName = (playerRacer && playerRacer.carSpec && playerRacer.carSpec.name) || 'Taxi';
+    if (!save.leaderboards[trId]) save.leaderboards[trId] = [];
+    save.leaderboards[trId].push({ name: code, car: carName, time: raceElapsed });
+    save.leaderboards[trId].sort((a, b) => a.time - b.time);
+    save.leaderboards[trId] = save.leaderboards[trId].slice(0, 5);
+    persistSave();
+    document.getElementById('initials-wrap').style.display = 'none';
+    renderMenuLists();
+  });
+
+  document.getElementById('open-lb-btn').addEventListener('click', () => {
+    synthRadio.ensureCtx();
+    const tracks = window.HK_TRACKS || [];
+    const tr = tracks[save.selectedTrackIdx] || tracks[0];
+    document.getElementById('lb-title').textContent = `${tr.name} — TOP 5`;
+    const tbody = document.getElementById('lb-body');
+    tbody.innerHTML = '';
+    const rows = save.leaderboards[tr.id] || [];
+    if (!rows.length) {
+      tbody.innerHTML = '<tr><td colspan="4" style="color:#9aa8c7;text-align:center;">No times recorded yet</td></tr>';
+    } else {
+      rows.forEach((r, idx) => {
+        const trEl = document.createElement('tr');
+        trEl.innerHTML = `<td>#${idx + 1}</td><td>${r.name}</td><td>${r.car}</td><td>${r.time.toFixed(2)}s</td>`;
+        tbody.appendChild(trEl);
+      });
+    }
+    lbModal.classList.add('open');
+  });
+
+  document.getElementById('close-lb-btn').addEventListener('click', () => {
+    lbModal.classList.remove('open');
+  });
+
+  function computePlayerPosition() {
+    if (!playerRacer) return 8;
+    const pProg = (playerRacer.lap - 1) * splineData.totalLen + playerRacer.s;
+    let ahead = 0;
+    for (const r of racers) {
+      if (r === playerRacer) continue;
+      const rProg = (r.lap - 1) * splineData.totalLen + r.s;
+      if (rProg > pProg) ahead++;
+    }
+    return ahead + 1;
+  }
+
+  // ===== RADAR MINIMAP =====
+  const radarCanvas = document.getElementById('radar-canvas');
+  const radarCtx = radarCanvas.getContext('2d');
+
+  function drawRadar() {
+    const w = radarCanvas.width;
+    const h = radarCanvas.height;
+    radarCtx.clearRect(0, 0, w, h);
+    if (!splineData.samples.length) return;
+
+    let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+    for (const s of splineData.samples) {
+      if (s.pos.x < minX) minX = s.pos.x;
+      if (s.pos.x > maxX) maxX = s.pos.x;
+      if (s.pos.z < minZ) minZ = s.pos.z;
+      if (s.pos.z > maxZ) maxZ = s.pos.z;
+    }
+    const pad = 14;
+    const spanX = Math.max(40, maxX - minX);
+    const spanZ = Math.max(40, maxZ - minZ);
+    const scale = Math.min((w - pad * 2) / spanX, (h - pad * 2) / spanZ);
+    const ox = (w - spanX * scale) * 0.5 - minX * scale;
+    const oy = (h - spanZ * scale) * 0.5 - minZ * scale;
+
+    radarCtx.strokeStyle = 'rgba(255,255,255,0.45)';
+    radarCtx.lineWidth = 3;
+    radarCtx.beginPath();
+    splineData.samples.forEach((sm, idx) => {
+      const px = sm.pos.x * scale + ox;
+      const py = sm.pos.z * scale + oy;
+      if (idx === 0) radarCtx.moveTo(px, py);
+      else radarCtx.lineTo(px, py);
+    });
+    radarCtx.closePath();
+    radarCtx.stroke();
+
+    for (const r of racers) {
+      const px = r.mesh.position.x * scale + ox;
+      const py = r.mesh.position.z * scale + oy;
+      radarCtx.fillStyle = r.isPlayer ? '#00e5ff' : '#ffcc33';
+      radarCtx.beginPath();
+      radarCtx.arc(px, py, r.isPlayer ? 4.2 : 2.6, 0, Math.PI * 2);
+      radarCtx.fill();
+    }
+  }
+
+  // ===== MAIN ANIMATION LOOP =====
+  let lastTime = performance.now();
+
+  function animate(now) {
+    requestAnimationFrame(animate);
+    const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
+    lastTime = now;
+
+    if (gameState === 'menu') {
+      if (garageCarMesh) garageCarMesh.rotation.y += dt * 0.8;
+      gRenderer.render(gScene, gCam);
+
+      const t = now * 0.000045;
+      const p = currentSpline ? currentSpline.getPointAt(t % 1) : new THREE.Vector3(0, 12, 0);
+      const tan = currentSpline ? currentSpline.getTangentAt(t % 1).normalize() : new THREE.Vector3(1, 0, 0);
+      camera.position.set(p.x - tan.x * 18, 12, p.z - tan.z * 18);
+      camera.lookAt(p.x + tan.x * 16, 2, p.z + tan.z * 16);
+      renderer.render(scene, camera);
       return;
     }
 
-    if (racePhase !== 'racing') {
+    if (gameState === 'countdown') {
+      countdownEl.style.display = 'block';
+      countdownTimer -= dt;
+      if (countdownTimer > 2) countdownEl.textContent = '3';
+      else if (countdownTimer > 1) countdownEl.textContent = '2';
+      else if (countdownTimer > 0) countdownEl.textContent = '1';
+      else {
+        countdownEl.textContent = 'GO!';
+        gameState = 'racing';
+        setTimeout(() => { countdownEl.style.display = 'none'; }, 550);
+      }
       updateCamera(dt);
+      renderer.render(scene, camera);
       return;
     }
 
-    raceTime += dt;
-    checkpointTimer -= dt;
-
-    // Move live Ding Ding Trams
-    const trams = trackSceneObjs.trams;
-    trams.forEach(tr => {
-      tr.s = (tr.s + tr.speed * dt) % trackData.totalLength;
-      const sp = trackData.sampleAt(tr.s);
-      tr.worldX = sp.pos.x + sp.right.x * tr.lat;
-      tr.worldZ = sp.pos.z + sp.right.z * tr.lat;
-      tr.mesh.position.set(tr.worldX, 0.05, tr.worldZ);
-      tr.mesh.rotation.y = Math.atan2(sp.tan.x, sp.tan.z);
-    });
-
-    const maxLat = trackData.roadHalfWidth - 1.3;
-    const totalLen = trackData.totalLength;
-
-    // 1. PLAYER: TRUE FREE-STEERING + CONTINUOUS DELTA-S PROGRESS (NO PHANTOM LAPS!)
-    {
-      const r = playerRacer;
-      const v = r.vehicle;
-      const throttle = (keys.gas || autoGas) ? 1 : 0;
-      const brake = keys.brake ? 1 : 0;
-      let steer = 0;
-      if (keys.left) steer += 1;
-      if (keys.right) steer -= 1;
-
-      if (throttle > 0) r.speed += v.accel * throttle * dt;
-      else r.speed -= 10.5 * dt;
-      if (brake > 0) r.speed -= 44 * brake * dt;
-      r.speed = Math.max(0, Math.min(v.maxSpeed, r.speed));
-
-      if (r.speed > 0.4) {
-        const speedRatio = Math.min(1, r.speed / 18);
-        const highSpeedDamp = 1 - 0.25 * (r.speed / v.maxSpeed);
-        r.heading += steer * (v.turnRate * 0.72) * speedRatio * highSpeedDamp * dt;
-        if (steer !== 0) r.speed *= (1 - 0.08 * dt);
+    if (gameState === 'racing') {
+      raceElapsed += dt;
+      checkpointTimer -= dt;
+      if (checkpointTimer <= 0) {
+        checkpointTimer = 0;
+        showFinishModal(true, 'Time ran out before reaching the next checkpoint!');
+        return;
       }
 
-      r.worldX += Math.sin(r.heading) * r.speed * dt;
-      r.worldZ += Math.cos(r.heading) * r.speed * dt;
-      r.wobble *= Math.pow(0.02, dt);
+      const car = playerRacer.carSpec || { topSpeed: 75, accel: 75, handling: 75 };
+      const maxSpd = 38 + (car.topSpeed / 100) * 18;
+      const accelRate = 22 + (car.accel / 100) * 18;
+      const steerRate = 2.1 + (car.handling / 100) * 1.4;
 
-      const proj = projectToTrack(r.worldX, r.worldZ, r.segIdx);
-      let ds = proj.localS - r.prevLocalS;
-      if (ds < -totalLen * 0.5) ds += totalLen;
-      else if (ds > totalLen * 0.5) ds -= totalLen;
-      r.s += ds;
-      r.prevLocalS = proj.localS;
-      r.segIdx = proj.segIdx;
-      r.lat = proj.lat;
-      r.sample = proj;
-
-      if (Math.abs(r.lat) > maxLat) {
-        const side = Math.sign(r.lat);
-        const clampedLat = side * maxLat;
-        const pushBack = r.lat - clampedLat;
-        r.worldX -= proj.right.x * pushBack;
-        r.worldZ -= proj.right.z * pushBack;
-        r.lat = clampedLat;
-
-        const roadYaw = Math.atan2(proj.tan.x, proj.tan.z);
-        const diff = angleDiff(roadYaw, r.heading);
-        r.heading += diff * Math.min(1, dt * 6.5);
-        r.speed *= (Math.abs(diff) > 0.35) ? 0.76 : 0.93;
-        r.wobble = -side * 0.14;
+      const throttle = keys.gas || autoGas;
+      if (throttle) {
+        playerRacer.speed = Math.min(maxSpd, playerRacer.speed + accelRate * dt);
+      } else if (keys.brake) {
+        playerRacer.speed = Math.max(-10, playerRacer.speed - 36 * dt);
+      } else {
+        playerRacer.speed *= Math.pow(0.45, dt);
+        if (Math.abs(playerRacer.speed) < 0.2) playerRacer.speed = 0;
       }
-    }
 
-    // 2. AI RIVALS: Competitive pace + active overtaking
-    racers.forEach(r => {
-      if (r.isPlayer) return;
-      const v = r.vehicle;
-      const lookAhead = trackData.sampleAt(r.s + 26);
-      const cornerSharpness = Math.abs(lookAhead.curv);
-      const targetSpeed = v.maxSpeed * r.aiSkill * (cornerSharpness > 0.055 ? 0.78 : (cornerSharpness > 0.03 ? 0.90 : 1.0));
+      let steerInput = 0;
+      if (keys.left) steerInput -= 1;
+      if (keys.right) steerInput += 1;
+      playerRacer.steerAngle = steerInput;
 
-      if (r.speed < targetSpeed) r.speed += v.accel * 1.05 * dt;
-      else r.speed -= 20 * dt;
-      r.speed = Math.max(0, Math.min(v.maxSpeed * 1.03, r.speed));
+      const speedFactor = Math.min(1, Math.abs(playerRacer.speed) / 14);
+      playerRacer.lateral += steerInput * steerRate * 7.6 * speedFactor * dt;
 
-      let desiredLane = r.preferredLane;
-
-      racers.forEach(other => {
-        if (other === r) return;
-        const ds = other.s - r.s;
-        if (ds > 1 && ds < 36 && other.speed < r.speed + 2 && Math.abs(other.lat - r.lat) < 3.4) {
-          desiredLane = (other.lat >= 0) ? Math.max(-maxLat + 1.2, other.lat - 4.2) : Math.min(maxLat - 1.2, other.lat + 4.2);
-        }
-      });
-
-      trams.forEach(tr => {
-        const ds = ((tr.s - r.s) + totalLen) % totalLen;
-        if (ds > 2 && ds < 42 && Math.abs(tr.lat - r.lat) < 3.2) {
-          desiredLane = tr.lat > 0 ? -3.6 : 3.6;
-        }
-      });
-
-      const latErr = desiredLane - r.lat;
-      r.latVel += (Math.max(-1, Math.min(1, latErr * 0.65)) * v.turnRate * 7.5 - r.latVel * 4.5) * dt;
-      r.lat = Math.max(-maxLat, Math.min(maxLat, r.lat + r.latVel * dt));
-      r.s += r.speed * dt;
-      r.wobble *= Math.pow(0.02, dt);
-
-      const sp = trackData.sampleAt(r.s);
-      r.sample = sp;
-      r.worldX = sp.pos.x + sp.right.x * r.lat;
-      r.worldZ = sp.pos.z + sp.right.z * r.lat;
-      r.heading = Math.atan2(sp.tan.x, sp.tan.z);
-
-      if (!r.finished && r.s >= totalLen * TOTAL_LAPS) {
-        r.finished = true;
+      const maxLat = roadHalfWidth - 1.35;
+      if (Math.abs(playerRacer.lateral) > maxLat) {
+        playerRacer.lateral = Math.sign(playerRacer.lateral) * maxLat;
+        playerRacer.speed *= Math.pow(0.65, dt);
       }
-    });
 
-    // 3. SOLID NON-PHASING CAR-TO-CAR COLLISIONS
-    for (let i = 0; i < racers.length; i++) {
-      for (let j = i + 1; j < racers.length; j++) {
-        const a = racers[i];
-        const b = racers[j];
-        const ds = a.s - b.s;
-        const dl = a.lat - b.lat;
-        const minL = (a.vehicle.length + b.vehicle.length) * 0.52;
-        const minW = (a.vehicle.width + b.vehicle.width) * 0.52;
+      playerRacer.s += playerRacer.speed * dt;
+      const sampleIdx = positionRacerOnTrack(playerRacer);
 
-        if (Math.abs(ds) < minL && Math.abs(dl) < minW) {
-          const totalMass = a.vehicle.mass + b.vehicle.mass;
-          const aShare = b.vehicle.mass / totalMass;
-          const bShare = a.vehicle.mass / totalMass;
+      const cpQuarter = Math.floor((sampleIdx / SAMPLE_COUNT) * 4);
+      if (cpQuarter > lastCheckpointIndex) {
+        lastCheckpointIndex = cpQuarter;
+        checkpointTimer = Math.min(42, checkpointTimer + ((currentTrack && currentTrack.checkpointTime) || 35) * 0.52);
+      }
 
-          const penL = minL - Math.abs(ds);
-          const penW = minW - Math.abs(dl);
-
-          if (penL < penW * 1.15) {
-            const dirS = ds >= 0 ? 1 : -1;
-            const pushS = penL + 0.18;
-
-            if (a.isPlayer) {
-              a.worldX += a.sample.tan.x * dirS * pushS * aShare;
-              a.worldZ += a.sample.tan.z * dirS * pushS * aShare;
-              a.s += dirS * pushS * aShare;
-              a.prevLocalS = ((a.prevLocalS + dirS * pushS * aShare) % totalLen + totalLen) % totalLen;
-            } else {
-              a.s += dirS * pushS * aShare;
-            }
-            if (b.isPlayer) {
-              b.worldX -= b.sample.tan.x * dirS * pushS * bShare;
-              b.worldZ -= b.sample.tan.z * dirS * pushS * bShare;
-              b.s -= dirS * pushS * bShare;
-              b.prevLocalS = ((b.prevLocalS - dirS * pushS * bShare) % totalLen + totalLen) % totalLen;
-            } else {
-              b.s -= dirS * pushS * bShare;
-            }
-
-            const rear = ds < 0 ? a : b;
-            const front = ds < 0 ? b : a;
-            if (rear.speed > front.speed) {
-              const relSpeed = rear.speed - front.speed;
-              rear.speed = Math.max(4, front.speed * 0.72 - relSpeed * 0.25);
-              front.speed = Math.min(front.vehicle.maxSpeed, front.speed + relSpeed * 0.18);
-            } else {
-              rear.speed *= 0.78;
-            }
-            rear.wobble = (Math.random() > 0.5 ? 1 : -1) * 0.18;
-            front.wobble = -rear.wobble * 0.6;
-          } else {
-            const dirL = dl >= 0 ? 1 : -1;
-            const pushL = penW + 0.18;
-
-            if (a.isPlayer) {
-              a.worldX += a.sample.right.x * dirL * pushL * aShare;
-              a.worldZ += a.sample.right.z * dirL * pushL * aShare;
-              a.lat = Math.max(-maxLat, Math.min(maxLat, a.lat + dirL * pushL * aShare));
-            } else {
-              a.lat = Math.max(-maxLat, Math.min(maxLat, a.lat + dirL * pushL * aShare));
-              a.latVel += dirL * 5 * aShare;
-            }
-            if (b.isPlayer) {
-              b.worldX -= b.sample.right.x * dirL * pushL * bShare;
-              b.worldZ -= b.sample.right.z * dirL * pushL * bShare;
-              b.lat = Math.max(-maxLat, Math.min(maxLat, b.lat - dirL * pushL * bShare));
-            } else {
-              b.lat = Math.max(-maxLat, Math.min(maxLat, b.lat - dirL * pushL * bShare));
-              b.latVel -= dirL * 5 * bShare;
-            }
-
-            a.speed *= (1 - 0.14 * aShare);
-            b.speed *= (1 - 0.14 * bShare);
-            a.wobble = dirL * 0.16;
-            b.wobble = -dirL * 0.16;
-          }
+      if (lastPlayerSample > SAMPLE_COUNT * 0.75 && sampleIdx < SAMPLE_COUNT * 0.25 && playerRacer.speed > 5) {
+        playerRacer.lap += 1;
+        lastCheckpointIndex = 0;
+        checkpointTimer = (currentTrack && currentTrack.checkpointTime) || 35;
+        if (playerRacer.lap > TOTAL_LAPS) {
+          playerRacer.finished = true;
+          playerRacer.finishTime = raceElapsed;
+          showFinishModal(false);
+          return;
         }
       }
-    }
+      lastPlayerSample = sampleIdx;
 
-    // 4. SOLID DING DING TRAM COLLISIONS
-    racers.forEach(r => {
-      trams.forEach(tr => {
-        const localS = ((r.s % totalLen) + totalLen) % totalLen;
-        let ds = localS - tr.s;
-        if (ds > totalLen * 0.5) ds -= totalLen;
-        if (ds < -totalLen * 0.5) ds += totalLen;
-        const dl = r.lat - tr.lat;
-        const minL = r.vehicle.length * 0.5 + tr.halfL;
-        const minW = r.vehicle.width * 0.5 + tr.halfW;
-
-        if (Math.abs(ds) < minL && Math.abs(dl) < minW) {
-          const dirL = dl >= 0 ? 1 : -1;
-          const pushL = (minW - Math.abs(dl)) + 0.45;
-          if (r.isPlayer) {
-            r.worldX += r.sample.right.x * dirL * pushL;
-            r.worldZ += r.sample.right.z * dirL * pushL;
-          }
-          r.lat = Math.max(-maxLat, Math.min(maxLat, r.lat + dirL * pushL));
-          r.speed *= 0.35;
-          r.wobble = dirL * 0.35;
+      // Update AI racers with gentle playable catch-up
+      const pTotalProg = (playerRacer.lap - 1) * splineData.totalLen + playerRacer.s;
+      for (const r of racers) {
+        if (r.isPlayer) continue;
+        r.aiLaneTimer -= dt;
+        if (r.aiLaneTimer <= 0) {
+          r.aiLaneTimer = 1.6 + Math.random() * 2.2;
+          const safeSpan = Math.max(1.5, roadHalfWidth - 2.2);
+          r.aiTargetLane = (Math.random() * 2 - 1) * safeSpan;
         }
-      });
+        r.lateral += (r.aiTargetLane - r.lateral) * Math.min(1, dt * 2.2);
 
-      if (!r.isPlayer) {
-        const sp = trackData.sampleAt(r.s);
-        r.worldX = sp.pos.x + sp.right.x * r.lat;
-        r.worldZ = sp.pos.z + sp.right.z * r.lat;
+        const rTotalProg = (r.lap - 1) * splineData.totalLen + r.s;
+        const gap = pTotalProg - rTotalProg;
+        let paceMult = 1.0;
+        if (gap > 95) paceMult = 1.07;
+        else if (gap < -110) paceMult = 0.94;
+
+        r.speed = r.aiBaseSpeed * paceMult;
+        r.s += r.speed * dt;
+        if (r.s >= splineData.totalLen) {
+          r.s -= splineData.totalLen;
+          r.lap += 1;
+        }
+        positionRacerOnTrack(r);
+
+        const dx = r.mesh.position.x - playerRacer.mesh.position.x;
+        const dz = r.mesh.position.z - playerRacer.mesh.position.z;
+        const distSq = dx * dx + dz * dz;
+        if (distSq < 3.6) {
+          const pushDir = (playerRacer.lateral <= r.lateral) ? -1 : 1;
+          playerRacer.lateral += pushDir * 0.65;
+          r.lateral -= pushDir * 0.65;
+          playerRacer.speed *= 0.94;
+        }
       }
-      r.mesh.position.set(r.worldX, 0.05, r.worldZ);
-      r.mesh.rotation.y = r.heading + r.wobble;
-    });
 
-    // 5. AUTO-SCALED CHECKPOINTS & FINISH (ZERO FALSE TRIGGERS)
-    if (playerRacer.s > 0) {
-      const cpLen = totalLen / 3;
-      const currentCp = Math.floor(playerRacer.s / cpLen);
-      if (currentCp > lastCheckpointIndex && currentCp < TOTAL_LAPS * 3) {
-        lastCheckpointIndex = currentCp;
-        const cpBonus = Math.max(22, Math.round(cpLen / 25));
-        checkpointTimer = Math.min(60, checkpointTimer + cpBonus);
-        flashBanner(`+${cpBonus}s CHECKPOINT!`, '#38ef7d');
+      const sm = splineData.samples[sampleIdx];
+      const dDist = currentTrack && currentTrack.districts ? currentTrack.districts : [];
+      let dName = currentTrack ? currentTrack.name.toUpperCase() : 'HONG KONG';
+      for (const d of dDist) {
+        if (sm.t >= d.t) dName = d.name;
       }
-    }
+      document.getElementById('district-text').textContent = dName;
 
-    if (playerRacer.s >= totalLen * TOTAL_LAPS) {
-      finishRace(true);
-    } else if (checkpointTimer <= 0) {
-      checkpointTimer = 0;
-      finishRace(false);
+      const upcomingIdx = (sampleIdx + 24) % SAMPLE_COUNT;
+      const curv = splineData.samples[upcomingIdx].curvature;
+      let cornerLabel = 'STRAIGHT';
+      let warnCorner = false;
+      if (curv > 0.16) { cornerLabel = '◀ SHARP LEFT'; warnCorner = true; }
+      else if (curv < -0.16) { cornerLabel = 'SHARP RIGHT ▶'; warnCorner = true; }
+      else if (curv > 0.055) { cornerLabel = '◀ LEFT CURVE'; }
+      else if (curv < -0.055) { cornerLabel = 'RIGHT CURVE ▶'; }
+      document.getElementById('corner-text').textContent = cornerLabel;
+      document.getElementById('info-pill').classList.toggle('warn', warnCorner);
+
+      const kmh = Math.max(0, Math.round(playerRacer.speed * 3.4));
+      document.getElementById('hud-speed').textContent = `${kmh} KM/H`;
+      document.getElementById('rpm-fill').style.width = `${Math.min(100, (kmh / 195) * 100)}%`;
+      document.getElementById('hud-pos').textContent = `${computePlayerPosition()}/8`;
+      const timerEl = document.getElementById('hud-timer');
+      timerEl.textContent = checkpointTimer.toFixed(1);
+      timerEl.classList.toggle('low', checkpointTimer <= 8);
+      document.getElementById('hud-lap').textContent = `${Math.min(TOTAL_LAPS, playerRacer.lap)}/${TOTAL_LAPS}`;
+      const pct = Math.min(100, Math.round(((playerRacer.lap - 1 + sampleIdx / SAMPLE_COUNT) / TOTAL_LAPS) * 100));
+      document.getElementById('hud-prog').textContent = `${pct}%`;
+
+      drawRadar();
     }
 
     updateCamera(dt);
-    updateHUD();
+    renderer.render(scene, camera);
   }
 
   function updateCamera(dt) {
-    if (!playerRacer || !camera) return;
-    const isPortrait = window.innerHeight > window.innerWidth;
-    const camH = playerRacer.vehicle.camHeight + (isPortrait ? 1.55 : 0);
-    const camDist = isPortrait ? 10.6 : 9.4;
-
-    camHeading += angleDiff(playerRacer.heading, camHeading) * Math.min(1, dt * 6.5);
-    const fx = Math.sin(camHeading);
-    const fz = Math.cos(camHeading);
-
-    const targetX = playerRacer.worldX - fx * camDist;
-    const targetZ = playerRacer.worldZ - fz * camDist;
-
-    camera.position.x += (targetX - camera.position.x) * Math.min(1, dt * 10);
-    camera.position.y += (camH - camera.position.y) * Math.min(1, dt * 10);
-    camera.position.z += (targetZ - camera.position.z) * Math.min(1, dt * 10);
-
-    camera.lookAt(playerRacer.worldX + fx * 18, 1.8, playerRacer.worldZ + fz * 18);
+    if (!playerRacer) return;
+    const p = playerRacer.mesh.position;
+    const dir = new THREE.Vector3(0, 0, 1).applyQuaternion(playerRacer.mesh.quaternion);
+    const desiredPos = new THREE.Vector3(
+      p.x - dir.x * 7.2,
+      p.y + 3.5,
+      p.z - dir.z * 7.2
+    );
+    camera.position.lerp(desiredPos, Math.min(1, dt * 10));
+    camera.lookAt(p.x + dir.x * 11, p.y + 1.3, p.z + dir.z * 11);
   }
 
-  // ===== HUD & HEADING-UP RADAR =====
-  function updateHUD() {
-    const sorted = [...racers].sort((a, b) => b.s - a.s);
-    const pos = sorted.indexOf(playerRacer) + 1;
-    const lap = Math.min(TOTAL_LAPS, Math.floor(Math.max(0, playerRacer.s) / trackData.totalLength) + 1);
-    const prog = Math.min(100, Math.max(0, Math.round((playerRacer.s / (trackData.totalLength * TOTAL_LAPS)) * 100)));
-
-    $('hud-pos').textContent = `${pos}/8`;
-    $('hud-timer').textContent = checkpointTimer.toFixed(1);
-    $('hud-timer').classList.toggle('low', checkpointTimer < 8);
-    $('hud-lap').textContent = `${lap}/${TOTAL_LAPS}`;
-
-    const kmh = Math.round(playerRacer.speed * 3.1);
-    $('hud-speed').textContent = `${kmh} KM/H`;
-    $('rpm-fill').style.width = `${Math.min(100, (playerRacer.speed / playerRacer.vehicle.maxSpeed) * 100)}%`;
-    $('hud-prog').textContent = `${prog}%`;
-
-    const t = playerRacer.sample.t;
-    const districts = trackData.def.districts;
-    let dName = districts[0].name;
-    for (let i = districts.length - 1; i >= 0; i--) {
-      if (t >= districts[i].t) { dName = districts[i].name; break; }
-    }
-    $('district-text').textContent = dName;
-
-    const ahead = trackData.sampleAt(playerRacer.s + 40);
-    const pill = $('info-pill');
-    if (ahead.curv > 0.045) {
-      $('corner-text').textContent = '⚠ SHARP RIGHT';
-      pill.classList.add('warn');
-    } else if (ahead.curv < -0.045) {
-      $('corner-text').textContent = '⚠ SHARP LEFT';
-      pill.classList.add('warn');
-    } else if (ahead.curv > 0.022) {
-      $('corner-text').textContent = 'CURVE RIGHT';
-      pill.classList.remove('warn');
-    } else if (ahead.curv < -0.022) {
-      $('corner-text').textContent = 'CURVE LEFT';
-      pill.classList.remove('warn');
-    } else {
-      $('corner-text').textContent = 'STRAIGHT';
-      pill.classList.remove('warn');
-    }
-
-    drawRadar();
-  }
-
-  function drawRadar() {
-    const ctx = radarCtx;
-    const W = radarCanvas.width;
-    const H = radarCanvas.height;
-    ctx.clearRect(0, 0, W, H);
-
-    const cx = W / 2, cy = H * 0.62;
-    const scale = 0.28;
-    const px = playerRacer.worldX;
-    const pz = playerRacer.worldZ;
-    const cosH = Math.cos(playerRacer.heading);
-    const sinH = Math.sin(playerRacer.heading);
-
-    function toRadar(x, z) {
-      const dx = x - px;
-      const dz = z - pz;
-      const rx = (dx * cosH - dz * sinH) * scale;
-      const ry = (dx * sinH + dz * cosH) * scale;
-      return [cx - rx, cy - ry];
-    }
-
-    ctx.beginPath();
-    ctx.strokeStyle = 'rgba(255,255,255,0.45)';
-    ctx.lineWidth = 4;
-    for (let i = 0; i < trackData.pts.length; i += 3) {
-      const [rx, ry] = toRadar(trackData.pts[i].x, trackData.pts[i].z);
-      if (i === 0) ctx.moveTo(rx, ry);
-      else ctx.lineTo(rx, ry);
-    }
-    ctx.closePath();
-    ctx.stroke();
-
-    racers.forEach(r => {
-      if (r.isPlayer) return;
-      const [rx, ry] = toRadar(r.worldX, r.worldZ);
-      ctx.fillStyle = '#ffcc33';
-      ctx.beginPath();
-      ctx.arc(rx, ry, 2.8, 0, Math.PI * 2);
-      ctx.fill();
-    });
-
-    ctx.fillStyle = '#00e5ff';
-    ctx.beginPath();
-    ctx.moveTo(cx, cy - 6);
-    ctx.lineTo(cx - 4.5, cy + 5);
-    ctx.lineTo(cx + 4.5, cy + 5);
-    ctx.closePath();
-    ctx.fill();
-  }
-
-  function finishRace(completed) {
-    racePhase = 'finished';
-    const sorted = [...racers].sort((a, b) => b.s - a.s);
-    const pos = sorted.indexOf(playerRacer) + 1;
-    const nextBtn = $('finish-next-btn');
-    nextBtn.style.display = 'none';
-    nextTrackIdToPlay = null;
-
-    $('finish-modal').classList.add('open');
-    if (completed) {
-      $('finish-title').textContent = pos === 1 ? '🏆 1ST PLACE VICTORY!' : `FINISHED P${pos}/8`;
-      $('finish-summary').textContent = `Time: ${formatTime(raceTime)} • ${playerRacer.vehicle.name}`;
-      $('initials-wrap').style.display = 'flex';
-
-      const idx = window.HK_TRACKS.findIndex(t => t.id === selectedTrackId);
-      const hasNext = idx + 1 < window.HK_TRACKS.length;
-
-      if (pos <= 3 && hasNext) {
-        const nextTr = window.HK_TRACKS[idx + 1];
-        if (idx + 1 >= unlockedCount) {
-          unlockedCount = idx + 2;
-          localStorage.setItem(STORAGE_UNLOCK, String(unlockedCount));
-          $('finish-unlock').textContent = `🔓 Unlocked: ${nextTr.starText} ${nextTr.name}!`;
-        } else {
-          $('finish-unlock').textContent = `Top 3 Podium! Ready for ${nextTr.name}?`;
-        }
-        nextTrackIdToPlay = nextTr.id;
-        selectedTrackId = nextTr.id;
-        nextBtn.style.display = 'block';
-      } else {
-        $('finish-unlock').textContent = pos <= 3 ? '🏆 Tier 1 Champion!' : 'Finish Top 3 to unlock the next circuit.';
-      }
-    } else {
-      $('finish-title').textContent = '⏱ TIME UP!';
-      $('finish-summary').textContent = 'Checkpoint timer ran out before the finish line.';
-      $('finish-unlock').textContent = '';
-      $('initials-wrap').style.display = 'none';
-    }
-  }
-
-  function openMenu() {
-    isRacing = false;
-    racePhase = 'menu';
-    $('hud').classList.remove('active');
-    $('finish-modal').classList.remove('open');
-    $('menu-overlay').classList.remove('hidden');
-    renderTrackList();
-  }
-
-  // ===== MAIN LOOP =====
-  function animate(now) {
-    requestAnimationFrame(animate);
-    const dt = Math.min(0.05, (now - lastFrameTime) / 1000 || 0.016);
-    lastFrameTime = now;
-
-    if (isRacing && renderer && scene && camera) {
-      stepRace(dt);
-      renderer.render(scene, camera);
-    } else if (garageRenderer && garageScene && garageMesh) {
-      garageMesh.rotation.y += dt * 0.7;
-      garageRenderer.render(garageScene, garageCam);
-    }
-  }
-
-  // ===== EVENTS =====
-  window.addEventListener('resize', handleResize);
-  window.addEventListener('keydown', e => {
-    if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') keys.left = true;
-    if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') keys.right = true;
-    if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') keys.gas = true;
-    if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') keys.brake = true;
-  });
-  window.addEventListener('keyup', e => {
-    if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') keys.left = false;
-    if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') keys.right = false;
-    if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') keys.gas = false;
-    if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') keys.brake = false;
+  window.addEventListener('resize', () => {
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    resizeGarage();
   });
 
-  function bindTouch(id, keyName) {
-    const el = $(id);
-    const on = e => { e.preventDefault(); keys[keyName] = true; el.classList.add('active'); };
-    const off = e => { e.preventDefault(); keys[keyName] = false; el.classList.remove('active'); };
-    el.addEventListener('touchstart', on, { passive: false });
-    el.addEventListener('touchend', off, { passive: false });
-    el.addEventListener('touchcancel', off, { passive: false });
-    el.addEventListener('mousedown', on);
-    el.addEventListener('mouseup', off);
-    el.addEventListener('mouseleave', off);
-  }
-  bindTouch('btn-left', 'left');
-  bindTouch('btn-right', 'right');
-  bindTouch('btn-gas', 'gas');
-  bindTouch('btn-brake', 'brake');
-
-  $('btn-auto').addEventListener('click', () => {
-    autoGas = !autoGas;
-    $('btn-auto').classList.toggle('on', autoGas);
-  });
-
-  $('time-bar').addEventListener('click', e => {
-    const btn = e.target.closest('[data-time]');
-    if (!btn) return;
-    timeMode = btn.dataset.time;
-    document.querySelectorAll('#time-bar .pill-btn').forEach(b => b.classList.toggle('active', b === btn));
-  });
-
-  $('unlock-all-btn').addEventListener('click', () => {
-    unlockedCount = window.HK_TRACKS.length;
-    localStorage.setItem(STORAGE_UNLOCK, String(unlockedCount));
-    renderTrackList();
-  });
-
-  $('start-race-btn').addEventListener('click', startRace);
-  $('quit-btn').addEventListener('click', openMenu);
-  $('finish-menu-btn').addEventListener('click', openMenu);
-  $('finish-retry-btn').addEventListener('click', startRace);
-  $('finish-next-btn').addEventListener('click', () => {
-    if (nextTrackIdToPlay) {
-      selectedTrackId = nextTrackIdToPlay;
-      startRace();
-    }
-  });
-
-  $('save-score-btn').addEventListener('click', () => {
-    saveLeaderboardScore(selectedTrackId, $('initials-input').value, playerRacer.vehicle.shortName, raceTime);
-    $('initials-wrap').style.display = 'none';
-    $('finish-unlock').textContent = '✅ Score saved to Track Top 5!';
-  });
-
-  $('open-lb-btn').addEventListener('click', () => {
-    const tr = window.HK_TRACKS.find(t => t.id === selectedTrackId);
-    $('lb-title').textContent = `🏆 ${tr.name} — Top 5`;
-    const list = getLeaderboard(selectedTrackId);
-    $('lb-body').innerHTML = list.length
-      ? list.map((r, i) => `<tr><td>${i + 1}</td><td>${r.name}</td><td>${r.vehicle}</td><td>${formatTime(r.time)}</td></tr>`).join('')
-      : '<tr><td colspan="4" style="text-align:center;color:#9aa8c7;">No times recorded yet.</td></tr>';
-    $('lb-modal').classList.add('open');
-  });
-  $('close-lb-btn').addEventListener('click', () => $('lb-modal').classList.remove('open'));
-
-  // ===== BOOT =====
-  initRenderer();
-  renderTrackList();
-  renderVehicleStrip();
-  initGarage();
+  // Initial boot
+  syncTierTabToSelectedTrack();
+  renderTierTabs();
+  renderMenuLists();
+  refreshGaragePreview();
+  buildWorldForTrack(save.selectedTrackIdx);
+  updateRadioButtons();
   requestAnimationFrame(animate);
 })();
