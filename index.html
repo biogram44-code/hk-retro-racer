@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>HK Retro Racer (v10)</title>
+  <title>HK Retro Racer (v13)</title>
   <style>
     :root {
       --bg-dark: #0b1020;
@@ -50,15 +50,19 @@
       -webkit-background-clip: text; -webkit-text-fill-color: transparent;
     }
     .title-block p { margin: 2px 0 0; font-size: 12px; color: var(--muted); }
-    .time-bar { display: flex; gap: 6px; flex-wrap: wrap; }
+    .header-controls { display: flex; flex-direction: column; gap: 6px; align-items: flex-end; }
+    @media (max-width: 720px) { .header-controls { align-items: flex-start; width: 100%; } }
+    .time-bar, .radio-bar { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
     .pill-btn {
       background: rgba(255,255,255,0.08); color: var(--text); border: 1px solid var(--border);
-      border-radius: 999px; padding: 6px 12px; font-size: 12px; font-weight: 600; cursor: pointer;
+      border-radius: 999px; padding: 5px 11px; font-size: 11px; font-weight: 700; cursor: pointer;
     }
     .pill-btn.active { background: var(--accent); color: #05131f; border-color: var(--accent); }
+    .pill-btn.radio { border-color: rgba(255,204,51,0.45); color: var(--gold); }
+    .pill-btn.radio.on { background: rgba(255,204,51,0.2); }
 
     .menu-grid {
-      display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr); gap: 14px;
+      display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr); gap: 14px;
     }
     @media (max-width: 780px) {
       .menu-grid { grid-template-columns: minmax(0, 1fr); }
@@ -68,12 +72,26 @@
       background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 14px;
     }
     .card-head {
-      display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; gap: 8px;
+      display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; gap: 8px; flex-wrap: wrap;
     }
     .card-head h2 { margin: 0; font-size: 14px; letter-spacing: 1px; text-transform: uppercase; color: var(--accent); }
     .demo-btn {
       background: transparent; border: 1px dashed rgba(255,204,51,0.5); color: var(--gold);
       border-radius: 8px; padding: 4px 8px; font-size: 11px; cursor: pointer; flex-shrink: 0;
+    }
+
+    /* Tier Tabs */
+    .tier-tabs {
+      display: flex; gap: 6px; margin-bottom: 10px; flex-wrap: wrap;
+    }
+    .tier-tab {
+      flex: 1; min-width: 90px;
+      background: rgba(255,255,255,0.06); color: var(--muted); border: 1px solid var(--border);
+      border-radius: 9px; padding: 7px 10px; font-size: 12px; font-weight: 800; cursor: pointer;
+      text-align: center;
+    }
+    .tier-tab.active {
+      background: rgba(0,229,255,0.18); color: var(--accent); border-color: var(--accent);
     }
 
     /* Track List */
@@ -86,11 +104,12 @@
     }
     .track-card.selected { border-color: var(--accent); background: rgba(0,229,255,0.12); }
     .track-card.locked { opacity: 0.48; cursor: not-allowed; }
-    .track-top { display: flex; justify-content: space-between; align-items: center; font-size: 12px; }
-    .stars { color: var(--gold); letter-spacing: 1px; font-weight: 700; }
+    .track-top { display: flex; justify-content: space-between; align-items: center; font-size: 11px; gap: 6px; }
+    .stars { color: var(--gold); letter-spacing: 0.5px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .track-name { font-size: 14px; font-weight: 700; }
     .track-sub { font-size: 11px; color: var(--muted); line-height: 1.35; }
-    .track-best { font-size: 11px; color: #7ef7c5; margin-top: 2px; }
+    .track-song { font-size: 11px; color: var(--gold); margin-top: 2px; }
+    .track-best { font-size: 11px; color: #7ef7c5; }
 
     /* Garage */
     #garage-preview {
@@ -176,11 +195,15 @@
     #district-text { overflow: hidden; text-overflow: ellipsis; }
     #corner-text { color: #ffe66d; flex-shrink: 0; }
 
-    #quit-btn {
+    .hud-mini-btns {
       pointer-events: auto; position: absolute; top: 106px; left: 8px;
-      background: rgba(8, 14, 28, 0.72); color: var(--text); border: 1px solid var(--border);
-      border-radius: 8px; padding: 4px 9px; font-size: 11px; font-weight: 700; cursor: pointer;
+      display: flex; gap: 6px; flex-wrap: wrap; max-width: 240px;
     }
+    .hud-mini-btn {
+      background: rgba(8, 14, 28, 0.78); color: var(--text); border: 1px solid var(--border);
+      border-radius: 8px; padding: 4px 8px; font-size: 10px; font-weight: 700; cursor: pointer;
+    }
+    .hud-mini-btn.music-on { border-color: var(--gold); color: var(--gold); }
 
     #countdown {
       position: absolute; top: 34%; left: 50%; transform: translate(-50%, -50%);
@@ -261,22 +284,33 @@
     <div class="menu-shell">
       <div class="menu-header">
         <div class="title-block">
-          <h1>HK RETRO RACER (v10)</h1>
-          <p>Tier 1 Hong Kong Street Tour • 7 Balanced HK Vehicles • 2 Laps</p>
+          <h1>HK RETRO RACER (v13)</h1>
+          <p>3 Tiers • 12 Hong Kong Circuits • 80s/90s Cantopop FM Radio</p>
         </div>
-        <div class="time-bar" id="time-bar">
-          <button class="pill-btn active" data-time="auto">Auto Sky</button>
-          <button class="pill-btn" data-time="morning">Morning</button>
-          <button class="pill-btn" data-time="sunset">Sunset</button>
-          <button class="pill-btn" data-time="night">Night</button>
+        <div class="header-controls">
+          <div class="time-bar" id="time-bar">
+            <button class="pill-btn active" data-time="auto">Auto Sky</button>
+            <button class="pill-btn" data-time="morning">Morning</button>
+            <button class="pill-btn" data-time="sunset">Sunset</button>
+            <button class="pill-btn" data-time="night">Night</button>
+          </div>
+          <div class="radio-bar">
+            <button class="pill-btn radio on" id="menu-music-btn">🔊 BGM: ON</button>
+            <button class="pill-btn radio" id="menu-song-btn">📻 紅日 • Hacken Lee</button>
+          </div>
         </div>
       </div>
 
       <div class="menu-grid">
         <div class="card">
           <div class="card-head">
-            <h2>1. Select Tier 1 Circuit (★ to ★★★★)</h2>
+            <h2>1. Select Circuit (12 HK Tracks)</h2>
             <button class="demo-btn" id="unlock-all-btn">Unlock All (Demo)</button>
+          </div>
+          <div class="tier-tabs" id="tier-tabs">
+            <button class="tier-tab active" data-tier="1">TIER 1 (★–4★)</button>
+            <button class="tier-tab" data-tier="2">TIER 2 (5★–8★)</button>
+            <button class="tier-tab" data-tier="3">TIER 3 (9★–12★)</button>
           </div>
           <div class="track-list" id="track-list"></div>
         </div>
@@ -333,7 +367,12 @@
       </div>
     </div>
 
-    <button id="quit-btn">✕ MENU</button>
+    <div class="hud-mini-btns">
+      <button class="hud-mini-btn" id="quit-btn">✕ MENU</button>
+      <button class="hud-mini-btn music-on" id="hud-music-btn">🔊 ON</button>
+      <button class="hud-mini-btn" id="hud-song-btn">📻 紅日</button>
+    </div>
+
     <div id="countdown">3</div>
 
     <div id="touch-controls">
@@ -389,13 +428,13 @@
   </div>
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-  <script src="cars.js?v=10"></script>
-  <script src="tracks-tier1.js?v=10"></script>
-  <script src="game.js?v=10"></script>
+  <script src="cars.js?v=13"></script>
+  <script src="tracks-tier1.js?v=13"></script>
+  <script src="game.js?v=13"></script>
   <script>
-    document.title = 'HK Retro Racer (v10)';
+    document.title = 'HK Retro Racer (v13)';
     const h1El = document.querySelector('.title-block h1');
-    if (h1El) h1El.textContent = 'HK Retro Racer (v10)';
+    if (h1El) h1El.textContent = 'HK Retro Racer (v13)';
   </script>
 </body>
 </html>
