@@ -1,4 +1,4 @@
-// HK Retro Racer (v17) — Full Drop-In Replacement (Solid Vehicle Collisions + Safari/iOS Audio Unlock)
+// HK Retro Racer (v18) — Full Drop-In Replacement (Interval Synth Scheduler + Direct Gain Routing)
 (() => {
   const FALLBACK_CARS = [
     { id: 'red_taxi', type: 'taxi', name: 'Red Urban Taxi', color: 0xd92626, roofColor: 0xe2e8f0, topSpeed: 76, accel: 78, handling: 76, note: 'Classic HK red-and-silver taxi • balanced city & highway handling.' },
@@ -35,7 +35,7 @@
   const isTouchDevice = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
   if (isTouchDevice) document.body.classList.add('touch-mode');
 
-  const STORAGE_KEY = 'hk_retro_racer_v17_save';
+  const STORAGE_KEY = 'hk_retro_racer_v18_save';
   const defaultSave = {
     unlockedIdx: 0,
     selectedTrackIdx: 0,
@@ -57,7 +57,7 @@
           leaderboards: parsed.leaderboards || {}
         };
       }
-      for (const oldKey of ['hk_retro_racer_v16_save', 'hk_retro_racer_v15_save', 'hk_retro_racer_v14_save', 'hk_retro_racer_v13_save', 'hk_retro_racer_v11_save', 'hk_retro_racer_v10_save']) {
+      for (const oldKey of ['hk_retro_racer_v17_save', 'hk_retro_racer_v16_save', 'hk_retro_racer_v15_save', 'hk_retro_racer_v14_save', 'hk_retro_racer_v13_save', 'hk_retro_racer_v11_save', 'hk_retro_racer_v10_save']) {
         const oldRaw = localStorage.getItem(oldKey);
         if (oldRaw) {
           const oldParsed = JSON.parse(oldRaw);
@@ -81,7 +81,7 @@
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(save)); } catch (_) {}
   }
 
-  // ===== 80s & 90s CANTOPOP 64-STEP MELODIC SYNTH RADIO (SAFARI/IOS UNLOCKED) =====
+  // ===== 80s & 90s CANTOPOP 64-STEP MELODIC SYNTH RADIO (v18) =====
   const NOTE_FREQ = {
     C2: 65.41, D2: 73.42, Eb2: 77.78, E2: 82.41, F2: 87.31, Fs2: 92.50, G2: 98.00, Ab2: 103.83, A2: 110.00, Bb2: 116.54, B2: 123.47,
     C3: 130.81, D3: 146.83, Eb3: 155.56, E3: 164.81, F3: 174.61, Fs3: 185.00, G3: 196.00, Ab3: 207.65, A3: 220.00, Bb3: 233.08, B3: 246.94,
@@ -382,66 +382,91 @@
 
   const synthRadio = {
     ctx: null,
-    timerId: null,
+    masterGain: null,
+    intervalId: null,
+    activeBpm: 0,
     step: 0,
     songIndex: 0,
     userOverrideSong: false,
-    unlocked: false,
 
-    unlockFromGesture() {
+    ensureAudioGraph() {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      if (!AudioCtx) return;
+      if (!AudioCtx) return null;
       if (!this.ctx) {
         this.ctx = new AudioCtx();
       }
-      if (this.ctx.state === 'suspended') {
-        this.ctx.resume().catch(() => {});
+      if (!this.masterGain && this.ctx) {
+        this.masterGain = this.ctx.createGain();
+        this.masterGain.gain.setValueAtTime(save.musicEnabled ? 0.35 : 0.0, this.ctx.currentTime);
+        this.masterGain.connect(this.ctx.destination);
       }
-      // Play a 1-sample silent buffer directly inside the user gesture to unlock iOS/macOS Safari audio
-      if (!this.unlocked) {
-        try {
-          const buf = this.ctx.createBuffer(1, 1, 22050);
-          const src = this.ctx.createBufferSource();
-          src.buffer = buf;
-          src.connect(this.ctx.destination);
-          src.start(0);
-          this.unlocked = true;
-        } catch (_) {}
+      if (this.ctx && this.ctx.state !== 'running') {
+        const p = this.ctx.resume();
+        if (p && typeof p.then === 'function') {
+          p.then(() => {
+            if (this.masterGain && this.ctx) {
+              this.masterGain.gain.setValueAtTime(save.musicEnabled ? 0.35 : 0.0, this.ctx.currentTime);
+            }
+            updateRadioButtons();
+          }).catch(() => {});
+        }
       }
+      if (this.masterGain && this.ctx) {
+        this.masterGain.gain.setValueAtTime(save.musicEnabled ? 0.35 : 0.0, this.ctx.currentTime);
+      }
+      return this.ctx;
+    },
+
+    unlockAndConfirm() {
+      const ctx = this.ensureAudioGraph();
+      if (!ctx) return;
+      try {
+        const buf = ctx.createBuffer(1, Math.max(1, Math.floor(ctx.sampleRate * 0.05)), ctx.sampleRate);
+        const data = buf.getChannelData(0);
+        for (let i = 0; i < data.length; i++) {
+          data[i] = Math.sin((i / ctx.sampleRate) * Math.PI * 2 * 523.25) * 0.15 * (1 - i / data.length);
+        }
+        const src = ctx.createBufferSource();
+        src.buffer = buf;
+        src.connect(this.masterGain || ctx.destination);
+        src.start(0);
+      } catch (_) {}
+      this.ensureLoop();
     },
 
     playTone(freq, duration, type, gainPeak) {
-      if (!freq || !this.ctx || !save.musicEnabled) return;
-      if (this.ctx.state === 'suspended') {
-        this.ctx.resume().catch(() => {});
-      }
-      if (this.ctx.state !== 'running') return;
+      if (!freq || !save.musicEnabled) return;
+      const ctx = this.ensureAudioGraph();
+      if (!ctx || !this.masterGain) return;
 
-      const now = this.ctx.currentTime;
-      const osc = this.ctx.createOscillator();
-      const gain = this.ctx.createGain();
+      const now = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
       osc.type = type;
       osc.frequency.setValueAtTime(freq, now);
 
-      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.setValueAtTime(0.002, now);
       gain.gain.linearRampToValueAtTime(gainPeak, now + 0.015);
-      gain.gain.exponentialRampToValueAtTime(0.0005, now + Math.max(0.06, duration));
+      gain.gain.setValueAtTime(gainPeak * 0.85, now + Math.max(0.03, duration * 0.65));
+      gain.gain.exponentialRampToValueAtTime(0.0005, now + Math.max(0.08, duration));
 
       osc.connect(gain);
-      gain.connect(this.ctx.destination);
+      gain.connect(this.masterGain);
       osc.start(now);
       osc.stop(now + duration + 0.03);
     },
 
     playCollisionSound() {
-      this.unlockFromGesture();
-      if (!this.ctx || this.ctx.state !== 'running' || !save.musicEnabled) return;
-      this.playTone(110, 0.14, 'sawtooth', 0.25);
-      this.playTone(72, 0.18, 'square', 0.22);
+      if (!save.musicEnabled) return;
+      this.playTone(115, 0.14, 'sawtooth', 0.45);
+      this.playTone(74, 0.18, 'square', 0.4);
     },
 
-    tick() {
+    stepOnce() {
       if (!save.musicEnabled) return;
+      if (this.ctx && this.ctx.state === 'suspended') {
+        this.ctx.resume().catch(() => {});
+      }
       const song = CANTOPOP_SONGS[this.songIndex % CANTOPOP_SONGS.length];
       const stepDur = (60 / song.bpm) / 2;
       const len = song.lead.length || 64;
@@ -449,41 +474,54 @@
 
       const leadNote = song.lead[i];
       if (leadNote && NOTE_FREQ[leadNote]) {
-        this.playTone(NOTE_FREQ[leadNote], stepDur * (song.holdLead || 2), song.wave, 0.16);
+        this.playTone(NOTE_FREQ[leadNote], stepDur * (song.holdLead || 2), song.wave, 0.32);
       }
 
       const bassNote = song.bass[i];
       if (bassNote && NOTE_FREQ[bassNote]) {
-        this.playTone(NOTE_FREQ[bassNote], stepDur * (song.holdBass || 3.5), song.bassWave, 0.18);
+        this.playTone(NOTE_FREQ[bassNote], stepDur * (song.holdBass || 3.5), song.bassWave, 0.34);
       }
 
       this.step++;
-      if (this.timerId) clearTimeout(this.timerId);
-      this.timerId = setTimeout(() => this.tick(), stepDur * 1000);
+    },
+
+    ensureLoop() {
+      if (!save.musicEnabled) {
+        if (this.intervalId) {
+          clearInterval(this.intervalId);
+          this.intervalId = null;
+        }
+        this.activeBpm = 0;
+        return;
+      }
+      const song = CANTOPOP_SONGS[this.songIndex % CANTOPOP_SONGS.length];
+      const ms = Math.max(90, Math.round(((60 / song.bpm) / 2) * 1000));
+      if (!this.intervalId || this.activeBpm !== ms) {
+        if (this.intervalId) clearInterval(this.intervalId);
+        this.activeBpm = ms;
+        this.intervalId = setInterval(() => this.stepOnce(), ms);
+      }
     },
 
     start(targetSongIdx, forceSwitch = false) {
-      this.unlockFromGesture();
       if (typeof targetSongIdx === 'number' && (!this.userOverrideSong || forceSwitch)) {
         if (this.songIndex !== targetSongIdx) {
           this.songIndex = targetSongIdx % CANTOPOP_SONGS.length;
           this.step = 0;
         }
       }
+      this.ensureAudioGraph();
+      this.ensureLoop();
       updateRadioButtons();
-      if (!save.musicEnabled) return;
-      this.tick();
     },
 
     nextSong() {
       this.userOverrideSong = true;
       this.songIndex = (this.songIndex + 1) % CANTOPOP_SONGS.length;
       this.step = 0;
-      this.unlockFromGesture();
+      this.unlockAndConfirm();
+      this.stepOnce();
       updateRadioButtons();
-      if (save.musicEnabled) {
-        this.tick();
-      }
     },
 
     syncForMenu() {
@@ -502,17 +540,6 @@
       updateRadioButtons();
     }
   };
-
-  const handleFirstUserGesture = () => {
-    synthRadio.unlockFromGesture();
-    if (save.musicEnabled && !synthRadio.timerId) {
-      synthRadio.tick();
-    }
-  };
-  window.addEventListener('pointerdown', handleFirstUserGesture, { passive: true });
-  window.addEventListener('touchend', handleFirstUserGesture, { passive: true });
-  window.addEventListener('click', handleFirstUserGesture, { passive: true });
-  window.addEventListener('keydown', handleFirstUserGesture, { passive: true });
 
   function updateRadioButtons() {
     const song = CANTOPOP_SONGS[synthRadio.songIndex % CANTOPOP_SONGS.length];
@@ -541,13 +568,17 @@
   function toggleMusic() {
     save.musicEnabled = !save.musicEnabled;
     persistSave();
-    updateRadioButtons();
     if (save.musicEnabled) {
-      synthRadio.start(synthRadio.songIndex, true);
-    } else if (synthRadio.timerId) {
-      clearTimeout(synthRadio.timerId);
-      synthRadio.timerId = null;
+      synthRadio.unlockAndConfirm();
+      synthRadio.playTone(523.25, 0.14, 'triangle', 0.45);
+      synthRadio.stepOnce();
+    } else {
+      synthRadio.ensureLoop();
+      if (synthRadio.masterGain && synthRadio.ctx) {
+        synthRadio.masterGain.gain.setValueAtTime(0.0, synthRadio.ctx.currentTime);
+      }
     }
+    updateRadioButtons();
   }
 
   // ===== LIGHTING & SKY =====
@@ -975,7 +1006,7 @@
         <div class="track-best">${bestStr}</div>
       `;
       card.addEventListener('click', () => {
-        synthRadio.unlockFromGesture();
+        synthRadio.unlockAndConfirm();
         if (locked) return;
         save.selectedTrackIdx = idx;
         persistSave();
@@ -994,7 +1025,7 @@
       chip.className = 'veh-chip' + (idx === save.selectedCarIdx ? ' selected' : '');
       chip.textContent = c.name || `Car ${idx + 1}`;
       chip.addEventListener('click', () => {
-        synthRadio.unlockFromGesture();
+        synthRadio.unlockAndConfirm();
         save.selectedCarIdx = idx;
         persistSave();
         renderMenuLists();
@@ -1006,7 +1037,7 @@
 
   document.querySelectorAll('#tier-tabs .tier-tab').forEach((btn) => {
     btn.addEventListener('click', () => {
-      synthRadio.unlockFromGesture();
+      synthRadio.unlockAndConfirm();
       activeTierTab = Number(btn.dataset.tier);
       renderTierTabs();
       renderMenuLists();
@@ -1015,7 +1046,7 @@
 
   document.querySelectorAll('#time-bar .pill-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
-      synthRadio.unlockFromGesture();
+      synthRadio.unlockAndConfirm();
       document.querySelectorAll('#time-bar .pill-btn').forEach((b) => b.classList.remove('active'));
       btn.classList.add('active');
       save.timeMode = btn.dataset.time;
@@ -1030,7 +1061,7 @@
   document.getElementById('hud-song-btn').addEventListener('click', () => synthRadio.nextSong());
 
   document.getElementById('unlock-all-btn').addEventListener('click', () => {
-    synthRadio.unlockFromGesture();
+    synthRadio.unlockAndConfirm();
     const tracks = window.HK_TRACKS || [];
     save.unlockedIdx = Math.max(0, tracks.length - 1);
     persistSave();
@@ -1341,7 +1372,6 @@
       const dx = playerRacer.x - r.x;
       const dz = playerRacer.z - r.z;
 
-      // Project delta onto AI vehicle's local right & forward axes for exact box overlap
       const sinY = Math.sin(r.yaw);
       const cosY = Math.cos(r.yaw);
       const localLong = dx * sinY + dz * cosY;
@@ -1355,21 +1385,17 @@
 
       if (overlapLong > 0 && overlapLat > 0) {
         if (overlapLong < overlapLat) {
-          // Front/rear impact: push player completely out along AI vehicle's forward/back axis
           const sign = localLong >= 0 ? 1 : -1;
           const push = overlapLong + 0.08;
           playerRacer.x += sinY * sign * push;
           playerRacer.z += cosY * sign * push;
 
           if (sign < 0) {
-            // Player rear-ended AI car: stop forward momentum & bounce slightly slower than AI
             playerRacer.speed = Math.min(playerRacer.speed, r.speed * 0.62);
           } else {
-            // AI bumped player from behind
             playerRacer.speed = Math.max(playerRacer.speed, r.speed * 0.92);
           }
         } else {
-          // Side-to-side scrape: push player cleanly out laterally
           const sign = localLat >= 0 ? 1 : -1;
           const push = overlapLat + 0.08;
           playerRacer.x += cosY * sign * push;
@@ -1454,7 +1480,7 @@
     const el = document.getElementById(id);
     if (!el) return;
     const setState = (val) => {
-      synthRadio.unlockFromGesture();
+      synthRadio.unlockAndConfirm();
       keys[prop] = val;
       el.classList.toggle('active', val);
     };
@@ -1471,7 +1497,7 @@
   const autoBtn = document.getElementById('btn-auto');
   if (autoBtn) {
     autoBtn.addEventListener('click', () => {
-      synthRadio.unlockFromGesture();
+      synthRadio.unlockAndConfirm();
       autoGas = !autoGas;
       autoBtn.classList.toggle('on', autoGas);
     });
@@ -1493,7 +1519,7 @@
   const lbModal = document.getElementById('lb-modal');
 
   function startRace() {
-    synthRadio.unlockFromGesture();
+    synthRadio.unlockAndConfirm();
     keys.left = false;
     keys.right = false;
     keys.gas = false;
@@ -1535,6 +1561,7 @@
 
     synthRadio.syncForTrack(save.selectedTrackIdx);
     synthRadio.start(save.selectedTrackIdx + 1, !synthRadio.userOverrideSong);
+    synthRadio.stepOnce();
   }
 
   function returnToMenu() {
@@ -1625,7 +1652,7 @@
   });
 
   document.getElementById('open-lb-btn').addEventListener('click', () => {
-    synthRadio.unlockFromGesture();
+    synthRadio.unlockAndConfirm();
     const tracks = window.HK_TRACKS || [];
     const tr = tracks[save.selectedTrackIdx] || tracks[0];
     if (!tr) return;
@@ -1817,7 +1844,6 @@
       playerRacer.x += Math.sin(playerRacer.yaw) * playerRacer.speed * dt;
       playerRacer.z += Math.cos(playerRacer.yaw) * playerRacer.speed * dt;
 
-      // Update AI racers first so collision resolution pushes player against current AI positions
       const pTotalProg = (playerRacer.lap - 1) * splineData.totalLen + playerRacer.s;
       for (const r of racers) {
         if (r.isPlayer) continue;
@@ -1844,10 +1870,8 @@
         placeRacerAtSpline(r, nextS, r.lateral);
       }
 
-      // Solid bounding-box collisions: player cannot pass through AI cars
       resolveVehicleCollisions();
 
-      // Guardrail collision if car runs off the road edge
       const near = findNearestTrackSample(playerRacer.x, playerRacer.z, lastPlayerSample);
       const sampleIdx = near.idx;
       const sm = splineData.samples[sampleIdx] || { t: 0, pos: new THREE.Vector3(), right: new THREE.Vector3(1, 0, 0), tangent: new THREE.Vector3(0, 0, 1) };
