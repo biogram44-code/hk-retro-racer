@@ -1,4 +1,4 @@
-// HK Retro Racer (v15) — True Manual Steering, 64-Step Cantopop Melodies, Distinct HK Vehicles & 3 Tiers
+// HK Retro Racer (v15) — Full Drop-In Replacement
 (() => {
   const FALLBACK_CARS = [
     { id: 'red_taxi', type: 'taxi', name: 'Red Urban Taxi', color: 0xd92626, roofColor: 0xe2e8f0, topSpeed: 76, accel: 78, handling: 76, note: 'Classic HK red-and-silver taxi • balanced city & highway handling.' },
@@ -105,7 +105,6 @@
   }
 
   const CANTOPOP_SONGS = [
-    // 0: Menu City Pop Groove
     {
       label: 'City Pop Sunset',
       bpm: 110,
@@ -127,7 +126,6 @@
         2.5, 4
       )
     },
-    // 1: 紅日 • Hacken Lee (bright rising anthemic hook)
     {
       label: '紅日 • Hacken Lee',
       bpm: 132,
@@ -149,7 +147,6 @@
         2, 3.5
       )
     },
-    // 2: 半斤八兩 • Sam Hui (punchy 80s rock-pop riff)
     {
       label: '半斤八兩 • Sam Hui',
       bpm: 136,
@@ -171,7 +168,6 @@
         2, 3
       )
     },
-    // 3: 愛情陷阱 • Alan Tam (driving 80s synth-dance hook)
     {
       label: '愛情陷阱 • Alan Tam',
       bpm: 134,
@@ -193,7 +189,6 @@
         2, 2.5
       )
     },
-    // 4: Monica • Leslie Cheung (fast bouncing 80s pop line)
     {
       label: 'Monica • Leslie Cheung',
       bpm: 140,
@@ -215,7 +210,6 @@
         1.8, 3.2
       )
     },
-    // 5: 壞女孩 • Anita Mui (bold 80s rock-synth phrase)
     {
       label: '壞女孩 • Anita Mui',
       bpm: 136,
@@ -237,7 +231,6 @@
         2.2, 3
       )
     },
-    // 6: 夢中人 • Faye Wong (soaring 90s alternative-pop melody)
     {
       label: '夢中人 • Faye Wong',
       bpm: 128,
@@ -259,7 +252,6 @@
         2.8, 4
       )
     },
-    // 7: 對你愛不完 • Aaron Kwok (energetic 90s dance-pop hook)
     {
       label: '對你愛不完 • Aaron Kwok',
       bpm: 138,
@@ -281,7 +273,6 @@
         2, 2.5
       )
     },
-    // 8: 獨自去偷歡 • Andy Lau (driving 90s Euro-dance groove)
     {
       label: '獨自去偷歡 • Andy Lau',
       bpm: 138,
@@ -303,7 +294,6 @@
         2, 2.5
       )
     },
-    // 9: 跳舞街 • Priscilla Chan (upbeat 80s disco-pop line)
     {
       label: '跳舞街 • Priscilla Chan',
       bpm: 142,
@@ -325,7 +315,6 @@
         2, 2.8
       )
     },
-    // 10: Sugar in the Marmalade • Leon Lai (90s electronic pop pulse)
     {
       label: 'Sugar in the Marmalade • Leon Lai',
       bpm: 135,
@@ -347,7 +336,6 @@
         2, 2.8
       )
     },
-    // 11: 餓狼傳說 • Jacky Cheung (high-intensity rock riff)
     {
       label: '餓狼傳說 • Jacky Cheung',
       bpm: 144,
@@ -369,7 +357,6 @@
         1.8, 2.5
       )
     },
-    // 12: 海闊天空 • Beyond (sweeping anthemic progression)
     {
       label: '海闊天空 • Beyond',
       bpm: 130,
@@ -395,6 +382,7 @@
 
   const synthRadio = {
     ctx: null,
+    masterGain: null,
     timerId: null,
     step: 0,
     songIndex: 0,
@@ -403,15 +391,26 @@
     ensureCtx() {
       if (!this.ctx) {
         const AudioCtx = window.AudioContext || window.webkitAudioContext;
-        if (AudioCtx) this.ctx = new AudioCtx();
+        if (AudioCtx) {
+          this.ctx = new AudioCtx();
+          this.masterGain = this.ctx.createGain();
+          this.masterGain.gain.setValueAtTime(save.musicEnabled ? 0.85 : 0.0001, this.ctx.currentTime);
+          this.masterGain.connect(this.ctx.destination);
+        }
       }
       if (this.ctx && this.ctx.state === 'suspended') {
         this.ctx.resume().catch(() => {});
       }
+      if (this.masterGain && this.ctx) {
+        this.masterGain.gain.setTargetAtTime(save.musicEnabled ? 0.85 : 0.0001, this.ctx.currentTime, 0.02);
+      }
     },
 
     playTone(freq, duration, type, gainPeak) {
-      if (!freq || !this.ctx || !save.musicEnabled) return;
+      if (!freq || !this.ctx || !this.masterGain || !save.musicEnabled) return;
+      if (this.ctx.state === 'suspended') {
+        this.ctx.resume().catch(() => {});
+      }
       const now = this.ctx.currentTime;
       const osc = this.ctx.createOscillator();
       const gain = this.ctx.createGain();
@@ -423,13 +422,14 @@
       gain.gain.exponentialRampToValueAtTime(0.0001, now + Math.max(0.06, duration));
 
       osc.connect(gain);
-      gain.connect(this.ctx.destination);
+      gain.connect(this.masterGain);
       osc.start(now);
       osc.stop(now + duration + 0.025);
     },
 
     tick() {
       if (!save.musicEnabled) return;
+      this.ensureCtx();
       const song = CANTOPOP_SONGS[this.songIndex % CANTOPOP_SONGS.length];
       const stepDur = (60 / song.bpm) / 2;
       const len = song.lead.length || 64;
@@ -437,15 +437,16 @@
 
       const leadNote = song.lead[i];
       if (leadNote && NOTE_FREQ[leadNote]) {
-        this.playTone(NOTE_FREQ[leadNote], stepDur * (song.holdLead || 2), song.wave, 0.035);
+        this.playTone(NOTE_FREQ[leadNote], stepDur * (song.holdLead || 2), song.wave, 0.09);
       }
 
       const bassNote = song.bass[i];
       if (bassNote && NOTE_FREQ[bassNote]) {
-        this.playTone(NOTE_FREQ[bassNote], stepDur * (song.holdBass || 3.5), song.bassWave, 0.045);
+        this.playTone(NOTE_FREQ[bassNote], stepDur * (song.holdBass || 3.5), song.bassWave, 0.11);
       }
 
       this.step++;
+      if (this.timerId) clearTimeout(this.timerId);
       this.timerId = setTimeout(() => this.tick(), stepDur * 1000);
     },
 
@@ -459,10 +460,6 @@
       }
       updateRadioButtons();
       if (!save.musicEnabled) return;
-      if (this.timerId) {
-        clearTimeout(this.timerId);
-        this.timerId = null;
-      }
       this.tick();
     },
 
@@ -473,7 +470,6 @@
       this.ensureCtx();
       updateRadioButtons();
       if (save.musicEnabled) {
-        if (this.timerId) clearTimeout(this.timerId);
         this.tick();
       }
     },
@@ -494,6 +490,11 @@
       updateRadioButtons();
     }
   };
+
+  // Unlock Web Audio on any first pointer/key interaction on the page
+  const unlockAudioOnce = () => synthRadio.ensureCtx();
+  window.addEventListener('pointerdown', unlockAudioOnce, { passive: true });
+  window.addEventListener('keydown', unlockAudioOnce, { passive: true });
 
   function updateRadioButtons() {
     const song = CANTOPOP_SONGS[synthRadio.songIndex % CANTOPOP_SONGS.length];
@@ -525,9 +526,14 @@
     updateRadioButtons();
     if (save.musicEnabled) {
       synthRadio.start(synthRadio.songIndex, true);
-    } else if (synthRadio.timerId) {
-      clearTimeout(synthRadio.timerId);
-      synthRadio.timerId = null;
+    } else {
+      if (synthRadio.timerId) {
+        clearTimeout(synthRadio.timerId);
+        synthRadio.timerId = null;
+      }
+      if (synthRadio.masterGain && synthRadio.ctx) {
+        synthRadio.masterGain.gain.setTargetAtTime(0.0001, synthRadio.ctx.currentTime, 0.02);
+      }
     }
   }
 
@@ -1295,7 +1301,7 @@
     const wz = _tmpPos.z + _tmpRight.z * racer.lateral;
     racer.mesh.position.set(wx, 0.04, wz);
 
-    // Align strictly along road tangent so car never turns itself without steering input
+    // Strictly tangent-aligned: vehicle never turns on its own unless steering input is held
     _tmpLook.set(wx + _tmpTan.x * 10, 0.04, wz + _tmpTan.z * 10);
     racer.mesh.lookAt(_tmpLook);
     if (racer.steerInput) {
@@ -1691,7 +1697,6 @@
         if (Math.abs(playerRacer.speed) < 0.2) playerRacer.speed = 0;
       }
 
-      // Strictly manual steering: 0 when neither Left nor Right is held
       let steer = 0;
       if (keys.left && !keys.right) steer = -1;
       else if (keys.right && !keys.left) steer = 1;
