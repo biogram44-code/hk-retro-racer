@@ -1,13 +1,13 @@
-// HK Retro Racer (v13.1) — Smooth Spline Interpolation, 3 Tiers, 12 HK Circuits & 80s/90s Cantopop Synth Radio
+// HK Retro Racer (v14) — Distinct HK Vehicles (Bus/Minibus/Taxi/Police), Visible Asphalt Road, 3 Tiers & Cantopop Radio
 (() => {
   const FALLBACK_CARS = [
-    { name: 'Red Urban Taxi', color: 0xd92626, roofColor: 0xe2e8f0, topSpeed: 76, accel: 78, handling: 76, note: 'Classic HK red-and-silver taxi • balanced city & highway handling.' },
-    { name: 'NT Green Taxi', color: 0x0f8a5f, roofColor: 0xe2e8f0, topSpeed: 78, accel: 75, handling: 78, note: 'New Territories green taxi • steady poise on sweeping roads.' },
-    { name: 'Lantau Blue Taxi', color: 0x1d6fd6, roofColor: 0xe2e8f0, topSpeed: 75, accel: 80, handling: 77, note: 'Lantau blue taxi • quick off-the-line response.' },
-    { name: 'HK Police Patrol', color: 0xf8fafc, roofColor: 0x1e3a8a, hasLightbar: true, topSpeed: 82, accel: 80, handling: 79, note: 'High-visibility patrol unit • composed high-speed stability.' },
-    { name: 'Kowloon Minibus', color: 0xfacc15, roofColor: 0x991b1b, topSpeed: 74, accel: 76, handling: 74, note: '16-seat yellow/red minibus • sturdy chassis with forgiving drift.' },
-    { name: 'Street Coupe GT', color: 0x00bcd4, roofColor: 0x0f172a, topSpeed: 84, accel: 79, handling: 81, note: 'Sporty compact coupe • sharp turn-in for Tier 2 & Tier 3 corners.' },
-    { name: 'Harbour Cruiser', color: 0xf97316, roofColor: 0x1e293b, topSpeed: 80, accel: 82, handling: 78, note: 'All-rounder street car • smooth acceleration out of hairpins.' }
+    { id: 'red_taxi', type: 'taxi', name: 'Red Urban Taxi', color: 0xd92626, roofColor: 0xe2e8f0, topSpeed: 76, accel: 78, handling: 76, note: 'Classic HK red-and-silver taxi • balanced city & highway handling.' },
+    { id: 'green_taxi', type: 'taxi', name: 'NT Green Taxi', color: 0x0f8a5f, roofColor: 0xe2e8f0, topSpeed: 78, accel: 75, handling: 78, note: 'New Territories green taxi • steady poise on sweeping roads.' },
+    { id: 'blue_taxi', type: 'taxi', name: 'Lantau Blue Taxi', color: 0x1d6fd6, roofColor: 0xe2e8f0, topSpeed: 75, accel: 80, handling: 77, note: 'Lantau blue taxi • quick off-the-line response.' },
+    { id: 'minibus_red', type: 'minibus', name: 'Red Public Light Bus', color: 0xfacc15, roofColor: 0xb91c1c, topSpeed: 75, accel: 79, handling: 75, note: '16-seat cream/yellow minibus with red roof stripe • agile in traffic.' },
+    { id: 'minibus_green', type: 'minibus', name: 'Green Maxicab', color: 0xfef08a, roofColor: 0x047857, topSpeed: 74, accel: 80, handling: 77, note: 'Scheduled green-top minibus • tight cornering grip.' },
+    { id: 'kmb_bus', type: 'bus', name: 'KMB Double-Decker Bus', color: 0xb91c1c, roofColor: 0xf8fafc, topSpeed: 81, accel: 68, handling: 70, note: 'Iconic HK double-decker bus • high top speed and imposing presence.' },
+    { id: 'hk_police', type: 'police', name: 'HK Police Patrol', color: 0xf8fafc, roofColor: 0x1e3a8a, hasLightbar: true, topSpeed: 82, accel: 80, handling: 79, note: 'Battenburg patrol car • sharp turn-in and high-speed stability.' }
   ];
 
   function getCarsList() {
@@ -35,7 +35,7 @@
   const isTouchDevice = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
   if (isTouchDevice) document.body.classList.add('touch-mode');
 
-  const STORAGE_KEY = 'hk_retro_racer_v13_save';
+  const STORAGE_KEY = 'hk_retro_racer_v14_save';
   const defaultSave = {
     unlockedIdx: 0,
     selectedTrackIdx: 0,
@@ -57,7 +57,7 @@
           leaderboards: parsed.leaderboards || {}
         };
       }
-      for (const oldKey of ['hk_retro_racer_v11_save', 'hk_retro_racer_v10_save']) {
+      for (const oldKey of ['hk_retro_racer_v13_save', 'hk_retro_racer_v11_save', 'hk_retro_racer_v10_save']) {
         const oldRaw = localStorage.getItem(oldKey);
         if (oldRaw) {
           const oldParsed = JSON.parse(oldRaw);
@@ -81,7 +81,7 @@
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(save)); } catch (_) {}
   }
 
-  // ===== 80s & 90s CANTOPOP 16-BIT SYNTH RADIO (OPTION A) =====
+  // ===== 80s & 90s CANTOPOP 16-BIT SYNTH RADIO =====
   const NOTE_FREQ = {
     C4: 261.63, D4: 293.66, Eb4: 311.13, E4: 329.63, F4: 349.23, Fs4: 369.99,
     G4: 392.00, Ab4: 415.30, A4: 440.00, Bb4: 466.16, B4: 493.88,
@@ -399,19 +399,24 @@
     const c = document.createElement('canvas');
     c.width = 512; c.height = 512;
     const ctx = c.getContext('2d');
-    ctx.fillStyle = '#252a34';
+    ctx.fillStyle = '#1e242d';
     ctx.fillRect(0, 0, 512, 512);
     for (let i = 0; i < 4500; i++) {
-      ctx.fillStyle = i % 2 ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.05)';
+      ctx.fillStyle = i % 2 ? 'rgba(255,255,255,0.035)' : 'rgba(0,0,0,0.06)';
       ctx.fillRect(Math.random() * 512, Math.random() * 512, 2, 2);
     }
-    ctx.fillStyle = '#e2e8f0';
-    ctx.fillRect(22, 0, 8, 512);
-    ctx.fillRect(482, 0, 8, 512);
+    // Yellow kerb shoulders
+    ctx.fillStyle = '#facc15';
+    ctx.fillRect(10, 0, 12, 512);
+    ctx.fillRect(490, 0, 12, 512);
+    // White edge lines
     ctx.fillStyle = '#f8fafc';
+    ctx.fillRect(28, 0, 7, 512);
+    ctx.fillRect(477, 0, 7, 512);
+    // Dashed 3-lane dividers
     for (let y = 16; y < 512; y += 64) {
-      ctx.fillRect(172, y, 6, 34);
-      ctx.fillRect(334, y, 6, 34);
+      ctx.fillRect(174, y, 7, 36);
+      ctx.fillRect(331, y, 7, 36);
     }
     const tex = new THREE.CanvasTexture(c);
     tex.wrapS = THREE.RepeatWrapping;
@@ -482,22 +487,22 @@
     return new THREE.CanvasTexture(c);
   }
 
-  // ===== GARAGE 3D PREVIEW =====
+  // ===== GARAGE 3D PREVIEW & DISTINCT HK VEHICLE MODELS =====
   const garageEl = document.getElementById('garage-preview');
   const gRenderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
   gRenderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   garageEl.appendChild(gRenderer.domElement);
   const gScene = new THREE.Scene();
   const gCam = new THREE.PerspectiveCamera(45, 2, 0.1, 60);
-  gCam.position.set(3.4, 2.1, 4.2);
-  gCam.lookAt(0, 0.55, 0);
+  gCam.position.set(3.8, 2.35, 4.7);
+  gCam.lookAt(0, 0.75, 0);
   gScene.add(new THREE.HemisphereLight(0xffffff, 0x1e293b, 1.3));
   const gDir = new THREE.DirectionalLight(0xffffff, 1.1);
   gDir.position.set(4, 7, 5);
   gScene.add(gDir);
 
   const turntable = new THREE.Mesh(
-    new THREE.CylinderGeometry(2.1, 2.25, 0.18, 32),
+    new THREE.CylinderGeometry(2.35, 2.5, 0.18, 32),
     new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.5, roughness: 0.4 })
   );
   turntable.position.y = -0.09;
@@ -513,14 +518,157 @@
   }
   resizeGarage();
 
+  function inferVehicleKind(carSpec) {
+    const raw = `${carSpec.type || ''} ${carSpec.id || ''} ${carSpec.name || ''}`.toLowerCase();
+    if (raw.includes('double') || raw.includes('kmb') || (raw.includes('bus') && !raw.includes('minibus') && !raw.includes('light bus'))) {
+      return 'bus';
+    }
+    if (raw.includes('minibus') || raw.includes('maxicab') || raw.includes('light bus')) {
+      return 'minibus';
+    }
+    if (raw.includes('police') || carSpec.hasLightbar) {
+      return 'police';
+    }
+    return 'taxi';
+  }
+
+  function addWheels(grp, positions, radius) {
+    const wheelGeo = new THREE.CylinderGeometry(radius, radius, 0.28, 16);
+    wheelGeo.rotateZ(Math.PI / 2);
+    const wheelMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.85 });
+    positions.forEach(([wx, wy, wz]) => {
+      const w = new THREE.Mesh(wheelGeo, wheelMat);
+      w.position.set(wx, wy, wz);
+      grp.add(w);
+    });
+  }
+
   function buildVehicleMesh(rawSpec) {
     const carSpec = rawSpec || FALLBACK_CARS[0];
+
+    // If cars.js provides its own custom builder, use it first
+    if (typeof window.createHKVehicleMesh === 'function') {
+      try {
+        const custom = window.createHKVehicleMesh(carSpec);
+        if (custom) return custom;
+      } catch (_) {}
+    }
+    if (typeof window.buildCarMesh === 'function') {
+      try {
+        const custom = window.buildCarMesh(carSpec);
+        if (custom) return custom;
+      } catch (_) {}
+    }
+
+    const kind = inferVehicleKind(carSpec);
     const grp = new THREE.Group();
+    const hlMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+    const tlMat = new THREE.MeshBasicMaterial({ color: 0xff2a4b });
+    const glassMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.8, roughness: 0.15 });
+
+    if (kind === 'bus') {
+      // Iconic HK Double-Decker Bus (KMB Red / Citybus Yellow)
+      const lowerColor = carSpec.color !== undefined ? carSpec.color : 0xb91c1c;
+      const upperColor = carSpec.roofColor !== undefined ? carSpec.roofColor : 0xf8fafc;
+      const lowerDeck = new THREE.Mesh(
+        new THREE.BoxGeometry(1.96, 1.15, 5.2),
+        new THREE.MeshStandardMaterial({ color: lowerColor, metalness: 0.25, roughness: 0.4 })
+      );
+      lowerDeck.position.y = 0.88;
+      grp.add(lowerDeck);
+
+      const upperDeck = new THREE.Mesh(
+        new THREE.BoxGeometry(1.92, 1.18, 5.15),
+        new THREE.MeshStandardMaterial({ color: upperColor, metalness: 0.25, roughness: 0.35 })
+      );
+      upperDeck.position.y = 2.04;
+      grp.add(upperDeck);
+
+      const roofCap = new THREE.Mesh(
+        new THREE.BoxGeometry(1.94, 0.16, 5.18),
+        new THREE.MeshStandardMaterial({ color: lowerColor, roughness: 0.4 })
+      );
+      roofCap.position.y = 2.70;
+      grp.add(roofCap);
+
+      // Upper & lower front windshields + route display box
+      const upperWin = new THREE.Mesh(new THREE.BoxGeometry(1.74, 0.62, 0.08), glassMat);
+      upperWin.position.set(0, 2.15, 2.59);
+      const lowerWin = new THREE.Mesh(new THREE.BoxGeometry(1.74, 0.55, 0.08), glassMat);
+      lowerWin.position.set(0, 1.05, 2.61);
+      const routeBox = new THREE.Mesh(
+        new THREE.BoxGeometry(1.3, 0.24, 0.09),
+        new THREE.MeshBasicMaterial({ color: 0xf59e0b })
+      );
+      routeBox.position.set(0, 1.66, 2.60);
+      grp.add(upperWin, lowerWin, routeBox);
+
+      [-0.7, 0.7].forEach((x) => {
+        const hl = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.18, 0.08), hlMat);
+        hl.position.set(x, 0.56, 2.62);
+        grp.add(hl);
+        const tl = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.24, 0.08), tlMat);
+        tl.position.set(x, 0.65, -2.62);
+        grp.add(tl);
+      });
+
+      addWheels(grp, [
+        [-0.98, 0.40, 1.75], [0.98, 0.40, 1.75],
+        [-0.98, 0.40, -1.15], [0.98, 0.40, -1.15],
+        [-0.98, 0.40, -1.95], [0.98, 0.40, -1.95]
+      ], 0.40);
+      return grp;
+    }
+
+    if (kind === 'minibus') {
+      // HK 16-Seat Public Light Bus (Cream/Yellow body + Red or Green roof)
+      const bodyColor = carSpec.color !== undefined ? carSpec.color : 0xfacc15;
+      const stripeColor = carSpec.roofColor !== undefined ? carSpec.roofColor : 0xb91c1c;
+      const body = new THREE.Mesh(
+        new THREE.BoxGeometry(1.82, 1.05, 4.35),
+        new THREE.MeshStandardMaterial({ color: bodyColor, metalness: 0.25, roughness: 0.38 })
+      );
+      body.position.y = 0.82;
+      grp.add(body);
+
+      const roof = new THREE.Mesh(
+        new THREE.BoxGeometry(1.78, 0.34, 4.25),
+        new THREE.MeshStandardMaterial({ color: stripeColor, metalness: 0.2, roughness: 0.35 })
+      );
+      roof.position.y = 1.50;
+      grp.add(roof);
+
+      const frontWin = new THREE.Mesh(new THREE.BoxGeometry(1.60, 0.52, 0.10), glassMat);
+      frontWin.position.set(0, 1.08, 2.18);
+      frontWin.rotation.x = -0.18;
+      const destSign = new THREE.Mesh(
+        new THREE.BoxGeometry(1.05, 0.20, 0.09),
+        new THREE.MeshBasicMaterial({ color: 0x10b981 })
+      );
+      destSign.position.set(0, 1.48, 2.14);
+      grp.add(frontWin, destSign);
+
+      [-0.64, 0.64].forEach((x) => {
+        const hl = new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.16, 0.08), hlMat);
+        hl.position.set(x, 0.56, 2.19);
+        grp.add(hl);
+        const tl = new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.18, 0.08), tlMat);
+        tl.position.set(x, 0.60, -2.19);
+        grp.add(tl);
+      });
+
+      addWheels(grp, [
+        [-0.92, 0.36, 1.42], [0.92, 0.36, 1.42],
+        [-0.92, 0.36, -1.42], [0.92, 0.36, -1.42]
+      ], 0.36);
+      return grp;
+    }
+
+    // Taxi or Police Sedan
     const bodyColor = carSpec.color !== undefined ? carSpec.color : 0xd92626;
     const roofColor = carSpec.roofColor !== undefined ? carSpec.roofColor : 0xe2e8f0;
     const bodyMat = new THREE.MeshStandardMaterial({ color: bodyColor, metalness: 0.35, roughness: 0.35 });
     const cabinMat = new THREE.MeshStandardMaterial({ color: roofColor, metalness: 0.2, roughness: 0.3 });
-    const glassMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.8, roughness: 0.15 });
 
     const chassis = new THREE.Mesh(new THREE.BoxGeometry(1.76, 0.56, 3.85), bodyMat);
     chassis.position.y = 0.52;
@@ -535,8 +683,6 @@
     windshield.rotation.x = -0.35;
     grp.add(windshield);
 
-    const hlMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
-    const tlMat = new THREE.MeshBasicMaterial({ color: 0xff2a4b });
     [-0.62, 0.62].forEach((x) => {
       const hl = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.16, 0.08), hlMat);
       hl.position.set(x, 0.58, 1.94);
@@ -546,24 +692,27 @@
       grp.add(tl);
     });
 
-    if (carSpec.hasLightbar) {
+    if (kind === 'police') {
       const bar = new THREE.Mesh(
         new THREE.BoxGeometry(1.1, 0.16, 0.26),
         new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
       );
       bar.position.set(0, 1.35, -0.1);
       grp.add(bar);
+    } else {
+      // Illuminated TAXI roof sign
+      const taxiSign = new THREE.Mesh(
+        new THREE.BoxGeometry(0.68, 0.16, 0.24),
+        new THREE.MeshBasicMaterial({ color: 0xfef08a })
+      );
+      taxiSign.position.set(0, 1.35, 0.05);
+      grp.add(taxiSign);
     }
 
-    const wheelGeo = new THREE.CylinderGeometry(0.36, 0.36, 0.28, 16);
-    wheelGeo.rotateZ(Math.PI / 2);
-    const wheelMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.85 });
-    [[-0.92, 0.36, 1.22], [0.92, 0.36, 1.22], [-0.92, 0.36, -1.22], [0.92, 0.36, -1.22]].forEach(([wx, wy, wz]) => {
-      const w = new THREE.Mesh(wheelGeo, wheelMat);
-      w.position.set(wx, wy, wz);
-      grp.add(w);
-    });
-
+    addWheels(grp, [
+      [-0.92, 0.36, 1.22], [0.92, 0.36, 1.22],
+      [-0.92, 0.36, -1.22], [0.92, 0.36, -1.22]
+    ], 0.36);
     return grp;
   }
 
@@ -588,7 +737,7 @@
     document.getElementById('veh-note').textContent = car.note || '';
   }
 
-  // ===== MENU UI (TIER TABS + 12 CIRCUITS) =====
+  // ===== MENU UI =====
   let activeTierTab = 1;
 
   function syncTierTabToSelectedTrack() {
@@ -760,16 +909,18 @@
     currentSpline = new THREE.CatmullRomCurve3(cp3, true, 'catmullrom', 0.5);
     splineData = buildTrackSamples(currentSpline, roadHalfWidth);
 
-    const groundColor = currentTrack.tier === 3 ? 0x1b3828 : (currentTrack.tier === 2 ? 0x183442 : 0x1a2e25);
+    // Distinct grass/harbour ground below the road
+    const groundColor = currentTrack.tier === 3 ? 0x164229 : (currentTrack.tier === 2 ? 0x143d52 : 0x154734);
     const ground = new THREE.Mesh(
-      new THREE.PlaneGeometry(2200, 2200),
+      new THREE.PlaneGeometry(2400, 2400),
       new THREE.MeshLambertMaterial({ color: groundColor })
     );
     ground.rotation.x = -Math.PI / 2;
-    ground.position.y = -0.15;
+    ground.position.y = -0.25;
     worldGroup.add(ground);
 
-    const segs = 280;
+    // Road Ribbon with DoubleSide & upward-facing normals so asphalt always renders clearly
+    const segs = 320;
     const roadGeo = new THREE.BufferGeometry();
     const positions = [];
     const uvs = [];
@@ -783,24 +934,24 @@
       const lz = p.z - right.z * roadHalfWidth;
       const rx = p.x + right.x * roadHalfWidth;
       const rz = p.z + right.z * roadHalfWidth;
-      positions.push(lx, 0.02, lz, rx, 0.02, rz);
-      uvs.push(0, u * 48, 1, u * 48);
+      positions.push(lx, 0.04, lz, rx, 0.04, rz);
+      uvs.push(0, u * 56, 1, u * 56);
       if (i < segs) {
         const a = i * 2;
         const b = a + 1;
         const c = a + 2;
         const d = a + 3;
-        indices.push(a, c, b, b, c, d);
+        indices.push(a, b, c, b, d, c);
       }
     }
     roadGeo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
     roadGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
     roadGeo.setIndex(indices);
     roadGeo.computeVertexNormals();
-    const roadMat = new THREE.MeshLambertMaterial({ map: roadTex });
+    const roadMat = new THREE.MeshLambertMaterial({ map: roadTex, side: THREE.DoubleSide });
     worldGroup.add(new THREE.Mesh(roadGeo, roadMat));
 
-    const railMat = new THREE.MeshLambertMaterial({ color: 0xcbd5e1 });
+    const railMat = new THREE.MeshLambertMaterial({ color: 0xe2e8f0 });
     const postMat = new THREE.MeshLambertMaterial({ color: 0x64748b });
     for (let i = 0; i < segs; i += 2) {
       const u1 = i / segs;
@@ -851,7 +1002,7 @@
     const signSpecs = [
       { t: 0.12, lines: [currentTrack.name.toUpperCase(), `TIER ${currentTrack.tier || 1} • ${currentTrack.starText || ''}`], bg: '#0a7d4f', br: '#fde047' },
       { t: 0.42, lines: ['MTR / EXPRESSWAY', 'KEEP LEFT • 80 KM/H'], bg: '#0f4c81', br: '#38bdf8' },
-      { t: 0.72, lines: ['CANTONOPOP FM', (currentTrack.songTitle || 'HK RETRO').toUpperCase()], bg: '#7c2d12', br: '#fbbf24' }
+      { t: 0.72, lines: ['CANTOPOP FM', (currentTrack.songTitle || 'HK RETRO').toUpperCase()], bg: '#7c2d12', br: '#fbbf24' }
     ];
     signSpecs.forEach((sp) => {
       const p = currentSpline.getPointAt(sp.t);
@@ -973,11 +1124,11 @@
 
     const wx = _tmpPos.x + _tmpRight.x * racer.lateral;
     const wz = _tmpPos.z + _tmpRight.z * racer.lateral;
-    racer.mesh.position.set(wx, 0.02, wz);
+    racer.mesh.position.set(wx, 0.04, wz);
 
     _tmpLook.set(
       wx + _tmpTan.x * 8 + _tmpRight.x * racer.smoothSteer * 1.6,
-      0.02,
+      0.04,
       wz + _tmpTan.z * 8 + _tmpRight.z * racer.smoothSteer * 1.6
     );
     racer.mesh.lookAt(_tmpLook);
@@ -1062,11 +1213,13 @@
     const cars = getCarsList();
     const pCar = cars[save.selectedCarIdx] || cars[0] || FALLBACK_CARS[0];
 
-    const lanes = [-3.2, -1.9, -0.6, 0.7, 2.0, 3.3, -2.5, 1.3];
+    // Ensure diverse HK AI traffic (taxis, minibuses, double-decker buses, police)
+    const aiPool = cars.length >= 4 ? cars : FALLBACK_CARS;
+    const lanes = [-3.4, -2.0, -0.6, 0.8, 2.2, 3.5, -2.6, 1.4];
     for (let i = 0; i < 7; i++) {
-      const aiCar = cars[(save.selectedCarIdx + i + 1) % cars.length] || pCar;
+      const aiCar = aiPool[(save.selectedCarIdx + i + 1) % aiPool.length];
       const ai = createRacerEntity(aiCar, false, lanes[i % lanes.length], i);
-      ai.s = 14 + i * 3.2;
+      ai.s = 15 + i * 3.8;
       positionRacerOnTrack(ai);
       racers.push(ai);
     }
@@ -1076,7 +1229,6 @@
     lastPlayerSample = positionRacerOnTrack(playerRacer);
     racers.push(playerRacer);
 
-    // Snap camera cleanly behind player at start
     snapCameraToPlayer();
 
     raceElapsed = 0;
@@ -1279,9 +1431,9 @@
     const p = playerRacer.mesh.position;
     getTrackForwardDir(playerRacer, _camForward);
     camera.position.set(
-      p.x - _camForward.x * 7.4,
-      p.y + 3.4,
-      p.z - _camForward.z * 7.4
+      p.x - _camForward.x * 7.6,
+      p.y + 3.6,
+      p.z - _camForward.z * 7.6
     );
     camera.lookAt(p.x + _camForward.x * 12, p.y + 1.2, p.z + _camForward.z * 12);
   }
@@ -1292,9 +1444,9 @@
     getTrackForwardDir(playerRacer, _camForward);
 
     _camDesired.set(
-      p.x - _camForward.x * 7.4,
-      p.y + 3.4,
-      p.z - _camForward.z * 7.4
+      p.x - _camForward.x * 7.6,
+      p.y + 3.6,
+      p.z - _camForward.z * 7.6
     );
     const alpha = 1 - Math.exp(-16 * dt);
     camera.position.lerp(_camDesired, alpha);
