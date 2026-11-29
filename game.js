@@ -1,4 +1,4 @@
-// HK Retro Racer (v14) — Distinct HK Vehicles (Bus/Minibus/Taxi/Police), Visible Asphalt Road, 3 Tiers & Cantopop Radio
+// HK Retro Racer (v15) — True Manual Steering, 64-Step Cantopop Melodies, Distinct HK Vehicles & 3 Tiers
 (() => {
   const FALLBACK_CARS = [
     { id: 'red_taxi', type: 'taxi', name: 'Red Urban Taxi', color: 0xd92626, roofColor: 0xe2e8f0, topSpeed: 76, accel: 78, handling: 76, note: 'Classic HK red-and-silver taxi • balanced city & highway handling.' },
@@ -35,7 +35,7 @@
   const isTouchDevice = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
   if (isTouchDevice) document.body.classList.add('touch-mode');
 
-  const STORAGE_KEY = 'hk_retro_racer_v14_save';
+  const STORAGE_KEY = 'hk_retro_racer_v15_save';
   const defaultSave = {
     unlockedIdx: 0,
     selectedTrackIdx: 0,
@@ -57,7 +57,7 @@
           leaderboards: parsed.leaderboards || {}
         };
       }
-      for (const oldKey of ['hk_retro_racer_v13_save', 'hk_retro_racer_v11_save', 'hk_retro_racer_v10_save']) {
+      for (const oldKey of ['hk_retro_racer_v14_save', 'hk_retro_racer_v13_save', 'hk_retro_racer_v11_save', 'hk_retro_racer_v10_save']) {
         const oldRaw = localStorage.getItem(oldKey);
         if (oldRaw) {
           const oldParsed = JSON.parse(oldRaw);
@@ -81,121 +81,315 @@
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(save)); } catch (_) {}
   }
 
-  // ===== 80s & 90s CANTOPOP 16-BIT SYNTH RADIO =====
+  // ===== 80s & 90s CANTOPOP 64-STEP MELODIC SYNTH RADIO =====
   const NOTE_FREQ = {
-    C4: 261.63, D4: 293.66, Eb4: 311.13, E4: 329.63, F4: 349.23, Fs4: 369.99,
-    G4: 392.00, Ab4: 415.30, A4: 440.00, Bb4: 466.16, B4: 493.88,
-    C5: 523.25, D5: 587.33, Eb5: 622.25, E5: 659.25, F5: 698.46, Fs5: 739.99,
-    G5: 783.99, Ab5: 830.61, A5: 880.00, Bb5: 932.33, B5: 987.77,
-    C3: 130.81, D3: 146.83, Eb3: 155.56, E3: 164.81, F3: 174.61, Fs3: 185.00,
-    G3: 196.00, Ab3: 207.65, A3: 220.00, Bb3: 233.08, B3: 246.94,
-    C2: 65.41, D2: 73.42, Eb2: 77.78, E2: 82.41, F2: 87.31, G2: 98.00, A2: 110.00, B2: 123.47
+    C2: 65.41, D2: 73.42, Eb2: 77.78, E2: 82.41, F2: 87.31, Fs2: 92.50, G2: 98.00, Ab2: 103.83, A2: 110.00, Bb2: 116.54, B2: 123.47,
+    C3: 130.81, D3: 146.83, Eb3: 155.56, E3: 164.81, F3: 174.61, Fs3: 185.00, G3: 196.00, Ab3: 207.65, A3: 220.00, Bb3: 233.08, B3: 246.94,
+    C4: 261.63, D4: 293.66, Eb4: 311.13, E4: 329.63, F4: 349.23, Fs4: 369.99, G4: 392.00, Ab4: 415.30, A4: 440.00, Bb4: 466.16, B4: 493.88,
+    C5: 523.25, D5: 587.33, Eb5: 622.25, E5: 659.25, F5: 698.46, Fs5: 739.99, G5: 783.99, Ab5: 830.61, A5: 880.00, Bb5: 932.33, B5: 987.77,
+    C6: 1046.50
   };
 
+  function expandPattern(barsLead, barsBass, holdLead = 2, holdBass = 4) {
+    const lead = [];
+    const bass = [];
+    for (let b = 0; b < 8; b++) {
+      const lBar = barsLead[b % barsLead.length];
+      const bBar = barsBass[b % barsBass.length];
+      for (let s = 0; s < 8; s++) {
+        lead.push(lBar[s] || null);
+        bass.push(bBar[s] || null);
+      }
+    }
+    return { lead, bass, holdLead, holdBass };
+  }
+
   const CANTOPOP_SONGS = [
+    // 0: Menu City Pop Groove
     {
       label: 'City Pop Sunset',
-      bpm: 112,
+      bpm: 110,
       wave: 'triangle',
       bassWave: 'sine',
-      lead: ['E5', null, 'B4', 'D5', 'E5', 'G5', 'F5', 'D5', 'E5', null, 'C5', 'D5', 'E5', null, 'B4', null],
-      bass: ['C3', null, 'G2', null, 'A2', null, 'E2', null, 'F2', null, 'C3', null, 'G2', null, 'D3', 'G2']
+      ...expandPattern(
+        [
+          ['G4', null, 'A4', 'B4', 'D5', null, 'B4', 'A4'],
+          ['G4', null, 'E4', 'G4', 'A4', null, null, null],
+          ['A4', null, 'B4', 'C5', 'E5', null, 'D5', 'B4'],
+          ['A4', null, 'F4', 'A4', 'B4', null, null, null]
+        ],
+        [
+          ['C3', null, null, 'G2', 'C3', null, null, 'G2'],
+          ['A2', null, null, 'E2', 'A2', null, null, 'E2'],
+          ['F2', null, null, 'C3', 'F2', null, null, 'C3'],
+          ['G2', null, null, 'D3', 'G2', null, 'A2', 'B2']
+        ],
+        2.5, 4
+      )
     },
+    // 1: 紅日 • Hacken Lee (bright rising anthemic hook)
     {
       label: '紅日 • Hacken Lee',
-      bpm: 134,
-      wave: 'sawtooth',
-      bassWave: 'triangle',
-      lead: ['A4', 'C5', 'E5', 'G5', 'A5', 'G5', 'E5', 'C5', 'D5', 'F5', 'A5', 'G5', 'E5', 'D5', 'C5', 'B4'],
-      bass: ['A2', 'A2', 'E2', 'E2', 'F2', 'F2', 'G2', 'G2', 'A2', 'A2', 'C3', 'C3', 'G2', 'G2', 'E2', 'E2']
-    },
-    {
-      label: '半斤八兩 • Sam Hui',
-      bpm: 138,
-      wave: 'square',
-      bassWave: 'triangle',
-      lead: ['G4', 'A4', 'C5', 'D5', 'E5', 'D5', 'C5', 'A4', 'G4', 'A4', 'C5', 'E5', 'D5', null, 'C5', null],
-      bass: ['C3', 'C3', 'G2', 'G2', 'A2', 'A2', 'E2', 'E2', 'F2', 'F2', 'C3', 'C3', 'G2', 'G2', 'C3', 'G2']
-    },
-    {
-      label: '愛情陷阱 • Alan Tam',
       bpm: 132,
       wave: 'sawtooth',
-      bassWave: 'square',
-      lead: ['E5', 'E5', 'Fs5', 'E5', 'G5', 'E5', 'B4', null, 'D5', 'D5', 'C5', 'D5', 'F5', 'D5', 'A4', null],
-      bass: ['E2', 'E3', 'E2', 'E3', 'A2', 'A3', 'A2', 'A3', 'B2', 'B3', 'B2', 'B3', 'E2', 'E3', 'B2', 'G2']
+      bassWave: 'triangle',
+      ...expandPattern(
+        [
+          ['E4', 'G4', 'A4', null, 'A4', 'C5', 'D5', 'E5'],
+          ['D5', 'C5', 'A4', null, 'G4', null, null, null],
+          ['G4', 'A4', 'C5', null, 'C5', 'E5', 'G5', 'A5'],
+          ['G5', 'E5', 'D5', 'C5', 'D5', null, null, null]
+        ],
+        [
+          ['A2', null, 'A2', null, 'A2', null, 'A2', null],
+          ['F2', null, 'F2', null, 'G2', null, 'G2', null],
+          ['C3', null, 'C3', null, 'C3', null, 'C3', null],
+          ['G2', null, 'G2', null, 'E2', null, 'E2', null]
+        ],
+        2, 3.5
+      )
     },
+    // 2: 半斤八兩 • Sam Hui (punchy 80s rock-pop riff)
     {
-      label: 'Monica • Leslie Cheung',
-      bpm: 142,
+      label: '半斤八兩 • Sam Hui',
+      bpm: 136,
       wave: 'square',
       bassWave: 'triangle',
-      lead: ['C5', 'E5', 'G5', 'C5', 'D5', 'F5', 'A5', 'F5', 'E5', 'G5', 'B5', 'G5', 'C5', 'G4', 'C5', null],
-      bass: ['C3', 'C3', 'G2', 'G2', 'F2', 'F2', 'C3', 'C3', 'G2', 'G2', 'D3', 'D3', 'C3', 'G2', 'C3', null]
+      ...expandPattern(
+        [
+          ['C5', null, 'C5', 'D5', 'E5', null, 'C5', null],
+          ['D5', null, 'D5', 'E5', 'F5', null, 'D5', null],
+          ['E5', null, 'F5', 'G5', 'A5', null, 'G5', 'E5'],
+          ['D5', null, 'B4', null, 'C5', null, null, null]
+        ],
+        [
+          ['C3', 'G2', 'C3', 'G2', 'C3', 'G2', 'C3', 'G2'],
+          ['F2', 'C3', 'F2', 'C3', 'G2', 'D3', 'G2', 'D3'],
+          ['A2', 'E3', 'A2', 'E3', 'E2', 'B2', 'E2', 'B2'],
+          ['F2', null, 'G2', null, 'C3', null, 'G2', null]
+        ],
+        2, 3
+      )
     },
+    // 3: 愛情陷阱 • Alan Tam (driving 80s synth-dance hook)
+    {
+      label: '愛情陷阱 • Alan Tam',
+      bpm: 134,
+      wave: 'sawtooth',
+      bassWave: 'square',
+      ...expandPattern(
+        [
+          ['E5', null, 'E5', 'Ds5', 'E5', 'B4', 'D5', null],
+          ['C5', null, 'A4', null, 'B4', null, null, null],
+          ['D5', null, 'D5', 'C5', 'D5', 'A4', 'C5', null],
+          ['B4', null, 'G4', null, 'E4', null, null, null]
+        ],
+        [
+          ['A2', 'A3', 'A2', 'A3', 'A2', 'A3', 'A2', 'A3'],
+          ['F2', 'F3', 'F2', 'F3', 'E2', 'E3', 'E2', 'E3'],
+          ['D2', 'D3', 'D2', 'D3', 'E2', 'E3', 'E2', 'E3'],
+          ['A2', 'A3', 'G2', 'G3', 'F2', 'E2', 'A2', null]
+        ],
+        2, 2.5
+      )
+    },
+    // 4: Monica • Leslie Cheung (fast bouncing 80s pop line)
+    {
+      label: 'Monica • Leslie Cheung',
+      bpm: 140,
+      wave: 'square',
+      bassWave: 'triangle',
+      ...expandPattern(
+        [
+          ['G4', 'C5', 'E5', 'G5', 'F5', 'E5', 'D5', 'C5'],
+          ['A4', 'D5', 'F5', 'A5', 'G5', 'F5', 'E5', 'D5'],
+          ['G4', 'C5', 'E5', 'G5', 'A5', 'G5', 'E5', 'C5'],
+          ['D5', null, 'B4', null, 'C5', null, null, null]
+        ],
+        [
+          ['C3', null, 'C3', null, 'G2', null, 'G2', null],
+          ['F2', null, 'F2', null, 'G2', null, 'G2', null],
+          ['C3', null, 'C3', null, 'A2', null, 'A2', null],
+          ['F2', null, 'G2', null, 'C3', null, null, null]
+        ],
+        1.8, 3.2
+      )
+    },
+    // 5: 壞女孩 • Anita Mui (bold 80s rock-synth phrase)
     {
       label: '壞女孩 • Anita Mui',
       bpm: 136,
       wave: 'sawtooth',
       bassWave: 'sawtooth',
-      lead: ['A4', 'A4', 'C5', 'E5', 'D5', 'C5', 'B4', 'A4', 'G4', 'A4', 'B4', 'D5', 'C5', 'B4', 'A4', null],
-      bass: ['A2', 'A2', 'A2', 'A2', 'F2', 'F2', 'F2', 'F2', 'G2', 'G2', 'G2', 'G2', 'E2', 'E2', 'A2', 'E2']
+      ...expandPattern(
+        [
+          ['A4', null, 'A4', 'C5', 'E5', null, 'D5', 'C5'],
+          ['B4', null, 'G4', null, 'A4', null, null, null],
+          ['C5', null, 'C5', 'E5', 'G5', null, 'F5', 'E5'],
+          ['D5', null, 'B4', null, 'E5', null, null, null]
+        ],
+        [
+          ['A2', null, 'A2', null, 'F2', null, 'F2', null],
+          ['G2', null, 'G2', null, 'A2', null, 'A2', null],
+          ['C3', null, 'C3', null, 'F2', null, 'F2', null],
+          ['G2', null, 'E2', null, 'A2', null, null, null]
+        ],
+        2.2, 3
+      )
     },
+    // 6: 夢中人 • Faye Wong (soaring 90s alternative-pop melody)
     {
       label: '夢中人 • Faye Wong',
-      bpm: 130,
+      bpm: 128,
       wave: 'triangle',
       bassWave: 'triangle',
-      lead: ['E5', 'G5', 'A5', 'B5', 'A5', 'G5', 'E5', 'D5', 'E5', 'G5', 'A5', 'G5', 'E5', null, 'D5', null],
-      bass: ['C3', null, 'C3', 'G2', 'A2', null, 'A2', 'E2', 'F2', null, 'F2', 'C3', 'G2', null, 'G2', 'D3']
+      ...expandPattern(
+        [
+          ['E5', null, 'G5', null, 'A5', null, 'G5', 'E5'],
+          ['D5', null, 'C5', null, 'D5', null, null, null],
+          ['E5', null, 'G5', null, 'A5', 'B5', 'A5', 'G5'],
+          ['E5', null, 'D5', null, 'C5', null, null, null]
+        ],
+        [
+          ['C3', null, null, 'G2', 'A2', null, null, 'E2'],
+          ['F2', null, null, 'C3', 'G2', null, null, 'D3'],
+          ['C3', null, null, 'G2', 'A2', null, null, 'E2'],
+          ['F2', null, 'G2', null, 'C3', null, null, null]
+        ],
+        2.8, 4
+      )
     },
+    // 7: 對你愛不完 • Aaron Kwok (energetic 90s dance-pop hook)
     {
       label: '對你愛不完 • Aaron Kwok',
-      bpm: 140,
+      bpm: 138,
       wave: 'square',
       bassWave: 'sawtooth',
-      lead: ['D5', 'F5', 'A5', 'G5', 'F5', 'D5', 'C5', 'A4', 'Bb4', 'D5', 'F5', 'A5', 'G5', 'F5', 'D5', null],
-      bass: ['D2', 'D3', 'D2', 'D3', 'C2', 'C3', 'C2', 'C3', 'Bb2', 'Bb3', 'Bb2', 'Bb3', 'A2', 'A3', 'D2', 'A2']
+      ...expandPattern(
+        [
+          ['F4', 'A4', 'C5', null, 'D5', 'C5', 'A4', 'G4'],
+          ['F4', null, 'A4', null, 'G4', null, null, null],
+          ['Bb4', 'D5', 'F5', null, 'G5', 'F5', 'D5', 'C5'],
+          ['A4', null, 'G4', null, 'F4', null, null, null]
+        ],
+        [
+          ['F2', 'F3', 'F2', 'F3', 'D2', 'D3', 'D2', 'D3'],
+          ['Bb2', 'Bb3', 'Bb2', 'Bb3', 'C3', 'C3', 'C2', 'C3'],
+          ['Bb2', 'Bb3', 'Bb2', 'Bb3', 'G2', 'G3', 'G2', 'G3'],
+          ['C3', 'C3', 'C2', 'C3', 'F2', null, 'F2', null]
+        ],
+        2, 2.5
+      )
     },
+    // 8: 獨自去偷歡 • Andy Lau (driving 90s Euro-dance groove)
     {
       label: '獨自去偷歡 • Andy Lau',
       bpm: 138,
       wave: 'sawtooth',
       bassWave: 'sawtooth',
-      lead: ['G4', 'Bb4', 'D5', 'F5', 'Eb5', 'D5', 'Bb4', 'G4', 'Ab4', 'C5', 'Eb5', 'G5', 'F5', 'Eb5', 'D5', null],
-      bass: ['G2', 'G3', 'G2', 'G3', 'Eb2', 'Eb3', 'Eb2', 'Eb3', 'Ab2', 'Ab3', 'Ab2', 'Ab3', 'D2', 'D3', 'G2', 'D2']
+      ...expandPattern(
+        [
+          ['G4', 'Bb4', 'D5', null, 'D5', 'C5', 'Bb4', 'G4'],
+          ['A4', null, 'F4', null, 'G4', null, null, null],
+          ['Bb4', 'D5', 'F5', null, 'F5', 'Eb5', 'D5', 'C5'],
+          ['D5', null, 'A4', null, 'Bb4', null, null, null]
+        ],
+        [
+          ['G2', 'G3', 'G2', 'G3', 'G2', 'G3', 'G2', 'G3'],
+          ['Eb2', 'Eb3', 'Eb2', 'Eb3', 'D2', 'D3', 'D2', 'D3'],
+          ['Bb2', 'Bb3', 'Bb2', 'Bb3', 'C3', 'C3', 'C2', 'C3'],
+          ['D2', 'D3', 'D2', 'D3', 'G2', null, 'G2', null]
+        ],
+        2, 2.5
+      )
     },
+    // 9: 跳舞街 • Priscilla Chan (upbeat 80s disco-pop line)
     {
       label: '跳舞街 • Priscilla Chan',
-      bpm: 144,
+      bpm: 142,
       wave: 'square',
       bassWave: 'triangle',
-      lead: ['F5', 'E5', 'D5', 'C5', 'D5', 'F5', 'A5', 'G5', 'F5', 'D5', 'E5', 'G5', 'F5', null, 'C5', null],
-      bass: ['F2', 'F3', 'C3', 'F2', 'Bb2', 'Bb3', 'F2', 'Bb2', 'C3', 'C3', 'G2', 'C3', 'F2', 'C3', 'F2', null]
+      ...expandPattern(
+        [
+          ['C5', 'D5', 'E5', 'G5', 'A5', null, 'G5', 'E5'],
+          ['F5', null, 'E5', 'D5', 'C5', null, null, null],
+          ['G4', 'C5', 'E5', 'G5', 'F5', null, 'D5', 'B4'],
+          ['C5', null, 'G4', null, 'C5', null, null, null]
+        ],
+        [
+          ['C3', 'G2', 'C3', 'G2', 'A2', 'E2', 'A2', 'E2'],
+          ['F2', 'C3', 'F2', 'C3', 'G2', 'D3', 'G2', 'D3'],
+          ['E2', 'B2', 'E2', 'B2', 'D2', 'A2', 'G2', 'D3'],
+          ['C3', 'G2', 'F2', 'G2', 'C3', null, 'C3', null]
+        ],
+        2, 2.8
+      )
     },
+    // 10: Sugar in the Marmalade • Leon Lai (90s electronic pop pulse)
     {
       label: 'Sugar in the Marmalade • Leon Lai',
       bpm: 135,
       wave: 'sawtooth',
       bassWave: 'triangle',
-      lead: ['A4', 'B4', 'C5', 'E5', 'D5', 'C5', 'B4', 'G4', 'A4', 'C5', 'E5', 'G5', 'E5', 'D5', 'C5', null],
-      bass: ['A2', 'E3', 'A2', 'E3', 'F2', 'C3', 'F2', 'C3', 'D2', 'A2', 'D2', 'A2', 'E2', 'B2', 'E2', 'B2']
+      ...expandPattern(
+        [
+          ['E5', null, 'E5', 'D5', 'C5', null, 'A4', 'C5'],
+          ['D5', null, 'D5', 'C5', 'B4', null, null, null],
+          ['E5', null, 'G5', 'A5', 'G5', null, 'E5', 'D5'],
+          ['C5', null, 'B4', null, 'A4', null, null, null]
+        ],
+        [
+          ['A2', 'E3', 'A2', 'E3', 'A2', 'E3', 'A2', 'E3'],
+          ['F2', 'C3', 'F2', 'C3', 'E2', 'B2', 'E2', 'B2'],
+          ['A2', 'E3', 'A2', 'E3', 'D2', 'A2', 'D2', 'A2'],
+          ['F2', 'C3', 'E2', 'B2', 'A2', null, 'A2', null]
+        ],
+        2, 2.8
+      )
     },
+    // 11: 餓狼傳說 • Jacky Cheung (high-intensity rock riff)
     {
       label: '餓狼傳說 • Jacky Cheung',
-      bpm: 146,
+      bpm: 144,
       wave: 'sawtooth',
       bassWave: 'sawtooth',
-      lead: ['E4', 'G4', 'A4', 'B4', 'D5', 'E5', 'D5', 'B4', 'A4', 'G4', 'A4', 'B4', 'A4', 'G4', 'E4', null],
-      bass: ['E2', 'E2', 'E3', 'E2', 'A2', 'A2', 'A3', 'A2', 'B2', 'B2', 'B3', 'B2', 'E2', 'E2', 'B2', 'E2']
+      ...expandPattern(
+        [
+          ['E4', 'E4', 'G4', 'A4', 'B4', null, 'A4', 'G4'],
+          ['E4', 'E4', 'D4', 'E4', 'B3', null, null, null],
+          ['A4', 'A4', 'C5', 'D5', 'E5', null, 'D5', 'B4'],
+          ['A4', 'G4', 'A4', 'B4', 'E4', null, null, null]
+        ],
+        [
+          ['E2', 'E2', 'E3', 'E2', 'E2', 'E2', 'E3', 'E2'],
+          ['C2', 'C2', 'C3', 'C2', 'B2', 'B2', 'B3', 'B2'],
+          ['A2', 'A2', 'A3', 'A2', 'F2', 'F2', 'F3', 'F2'],
+          ['B2', 'B2', 'B2', 'B2', 'E2', null, 'E2', null]
+        ],
+        1.8, 2.5
+      )
     },
+    // 12: 海闊天空 • Beyond (sweeping anthemic progression)
     {
       label: '海闊天空 • Beyond',
-      bpm: 132,
+      bpm: 130,
       wave: 'triangle',
       bassWave: 'sine',
-      lead: ['C5', 'D5', 'E5', 'G5', 'A5', 'G5', 'E5', 'D5', 'C5', 'E5', 'G5', 'A5', 'G5', null, 'E5', null],
-      bass: ['C3', null, 'G2', null, 'A2', null, 'E2', null, 'F2', null, 'C3', null, 'G2', null, 'C3', 'G2']
+      ...expandPattern(
+        [
+          ['G4', 'C5', 'D5', 'E5', 'G5', null, 'E5', 'D5'],
+          ['C5', null, 'A4', null, 'G4', null, null, null],
+          ['A4', 'C5', 'E5', 'G5', 'A5', null, 'G5', 'E5'],
+          ['D5', null, 'C5', 'D5', 'E5', null, null, null]
+        ],
+        [
+          ['C3', null, null, 'G2', 'A2', null, null, 'E2'],
+          ['F2', null, null, 'C3', 'G2', null, null, 'D3'],
+          ['A2', null, null, 'E2', 'F2', null, null, 'C3'],
+          ['D2', null, 'G2', null, 'C3', null, null, null]
+        ],
+        2.8, 4
+      )
     }
   ];
 
@@ -225,29 +419,30 @@
       osc.frequency.setValueAtTime(freq, now);
 
       gain.gain.setValueAtTime(0.0001, now);
-      gain.gain.linearRampToValueAtTime(gainPeak, now + 0.012);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + Math.max(0.04, duration));
+      gain.gain.linearRampToValueAtTime(gainPeak, now + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + Math.max(0.06, duration));
 
       osc.connect(gain);
       gain.connect(this.ctx.destination);
       osc.start(now);
-      osc.stop(now + duration + 0.02);
+      osc.stop(now + duration + 0.025);
     },
 
     tick() {
       if (!save.musicEnabled) return;
       const song = CANTOPOP_SONGS[this.songIndex % CANTOPOP_SONGS.length];
       const stepDur = (60 / song.bpm) / 2;
-      const i = this.step % 16;
+      const len = song.lead.length || 64;
+      const i = this.step % len;
 
       const leadNote = song.lead[i];
       if (leadNote && NOTE_FREQ[leadNote]) {
-        this.playTone(NOTE_FREQ[leadNote], stepDur * 0.88, song.wave, 0.032);
+        this.playTone(NOTE_FREQ[leadNote], stepDur * (song.holdLead || 2), song.wave, 0.035);
       }
 
       const bassNote = song.bass[i];
       if (bassNote && NOTE_FREQ[bassNote]) {
-        this.playTone(NOTE_FREQ[bassNote], stepDur * 0.92, song.bassWave, 0.048);
+        this.playTone(NOTE_FREQ[bassNote], stepDur * (song.holdBass || 3.5), song.bassWave, 0.045);
       }
 
       this.step++;
@@ -405,15 +600,12 @@
       ctx.fillStyle = i % 2 ? 'rgba(255,255,255,0.035)' : 'rgba(0,0,0,0.06)';
       ctx.fillRect(Math.random() * 512, Math.random() * 512, 2, 2);
     }
-    // Yellow kerb shoulders
     ctx.fillStyle = '#facc15';
     ctx.fillRect(10, 0, 12, 512);
     ctx.fillRect(490, 0, 12, 512);
-    // White edge lines
     ctx.fillStyle = '#f8fafc';
     ctx.fillRect(28, 0, 7, 512);
     ctx.fillRect(477, 0, 7, 512);
-    // Dashed 3-lane dividers
     for (let y = 16; y < 512; y += 64) {
       ctx.fillRect(174, y, 7, 36);
       ctx.fillRect(331, y, 7, 36);
@@ -545,21 +737,6 @@
 
   function buildVehicleMesh(rawSpec) {
     const carSpec = rawSpec || FALLBACK_CARS[0];
-
-    // If cars.js provides its own custom builder, use it first
-    if (typeof window.createHKVehicleMesh === 'function') {
-      try {
-        const custom = window.createHKVehicleMesh(carSpec);
-        if (custom) return custom;
-      } catch (_) {}
-    }
-    if (typeof window.buildCarMesh === 'function') {
-      try {
-        const custom = window.buildCarMesh(carSpec);
-        if (custom) return custom;
-      } catch (_) {}
-    }
-
     const kind = inferVehicleKind(carSpec);
     const grp = new THREE.Group();
     const hlMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
@@ -567,7 +744,6 @@
     const glassMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.8, roughness: 0.15 });
 
     if (kind === 'bus') {
-      // Iconic HK Double-Decker Bus (KMB Red / Citybus Yellow)
       const lowerColor = carSpec.color !== undefined ? carSpec.color : 0xb91c1c;
       const upperColor = carSpec.roofColor !== undefined ? carSpec.roofColor : 0xf8fafc;
       const lowerDeck = new THREE.Mesh(
@@ -591,7 +767,6 @@
       roofCap.position.y = 2.70;
       grp.add(roofCap);
 
-      // Upper & lower front windshields + route display box
       const upperWin = new THREE.Mesh(new THREE.BoxGeometry(1.74, 0.62, 0.08), glassMat);
       upperWin.position.set(0, 2.15, 2.59);
       const lowerWin = new THREE.Mesh(new THREE.BoxGeometry(1.74, 0.55, 0.08), glassMat);
@@ -621,7 +796,6 @@
     }
 
     if (kind === 'minibus') {
-      // HK 16-Seat Public Light Bus (Cream/Yellow body + Red or Green roof)
       const bodyColor = carSpec.color !== undefined ? carSpec.color : 0xfacc15;
       const stripeColor = carSpec.roofColor !== undefined ? carSpec.roofColor : 0xb91c1c;
       const body = new THREE.Mesh(
@@ -664,7 +838,6 @@
       return grp;
     }
 
-    // Taxi or Police Sedan
     const bodyColor = carSpec.color !== undefined ? carSpec.color : 0xd92626;
     const roofColor = carSpec.roofColor !== undefined ? carSpec.roofColor : 0xe2e8f0;
     const bodyMat = new THREE.MeshStandardMaterial({ color: bodyColor, metalness: 0.35, roughness: 0.35 });
@@ -700,7 +873,6 @@
       bar.position.set(0, 1.35, -0.1);
       grp.add(bar);
     } else {
-      // Illuminated TAXI roof sign
       const taxiSign = new THREE.Mesh(
         new THREE.BoxGeometry(0.68, 0.16, 0.24),
         new THREE.MeshBasicMaterial({ color: 0xfef08a })
@@ -909,7 +1081,6 @@
     currentSpline = new THREE.CatmullRomCurve3(cp3, true, 'catmullrom', 0.5);
     splineData = buildTrackSamples(currentSpline, roadHalfWidth);
 
-    // Distinct grass/harbour ground below the road
     const groundColor = currentTrack.tier === 3 ? 0x164229 : (currentTrack.tier === 2 ? 0x143d52 : 0x154734);
     const ground = new THREE.Mesh(
       new THREE.PlaneGeometry(2400, 2400),
@@ -919,7 +1090,6 @@
     ground.position.y = -0.25;
     worldGroup.add(ground);
 
-    // Road Ribbon with DoubleSide & upward-facing normals so asphalt always renders clearly
     const segs = 320;
     const roadGeo = new THREE.BufferGeometry();
     const positions = [];
@@ -1077,7 +1247,7 @@
     }
   }
 
-  // ===== RACERS & SMOOTH CONTINUOUS SPLINE PLACEMENT =====
+  // ===== RACERS & TRUE MANUAL STEERING =====
   const racers = [];
   let playerRacer = null;
   const _tmpPos = new THREE.Vector3();
@@ -1098,8 +1268,7 @@
       s: 0,
       lateral: laneOffset,
       speed: 0,
-      steerAngle: 0,
-      smoothSteer: 0,
+      steerInput: 0,
       lap: 1,
       finished: false,
       finishTime: 0,
@@ -1126,12 +1295,12 @@
     const wz = _tmpPos.z + _tmpRight.z * racer.lateral;
     racer.mesh.position.set(wx, 0.04, wz);
 
-    _tmpLook.set(
-      wx + _tmpTan.x * 8 + _tmpRight.x * racer.smoothSteer * 1.6,
-      0.04,
-      wz + _tmpTan.z * 8 + _tmpRight.z * racer.smoothSteer * 1.6
-    );
+    // Align strictly along road tangent so car never turns itself without steering input
+    _tmpLook.set(wx + _tmpTan.x * 10, 0.04, wz + _tmpTan.z * 10);
     racer.mesh.lookAt(_tmpLook);
+    if (racer.steerInput) {
+      racer.mesh.rotateY(racer.steerInput * 0.08);
+    }
 
     return Math.min(SAMPLE_COUNT - 1, Math.floor(u * SAMPLE_COUNT));
   }
@@ -1203,6 +1372,10 @@
 
   function startRace() {
     synthRadio.ensureCtx();
+    keys.left = false;
+    keys.right = false;
+    keys.gas = false;
+    keys.brake = false;
     finishModal.classList.remove('open');
     lbModal.classList.remove('open');
 
@@ -1213,7 +1386,6 @@
     const cars = getCarsList();
     const pCar = cars[save.selectedCarIdx] || cars[0] || FALLBACK_CARS[0];
 
-    // Ensure diverse HK AI traffic (taxis, minibuses, double-decker buses, police)
     const aiPool = cars.length >= 4 ? cars : FALLBACK_CARS;
     const lanes = [-3.4, -2.0, -0.6, 0.8, 2.2, 3.5, -2.6, 1.4];
     for (let i = 0; i < 7; i++) {
@@ -1226,6 +1398,7 @@
 
     playerRacer = createRacerEntity(pCar, true, 0, 7);
     playerRacer.s = 4;
+    playerRacer.steerInput = 0;
     lastPlayerSample = positionRacerOnTrack(playerRacer);
     racers.push(playerRacer);
 
@@ -1518,14 +1691,16 @@
         if (Math.abs(playerRacer.speed) < 0.2) playerRacer.speed = 0;
       }
 
-      let steerInput = 0;
-      if (keys.left) steerInput -= 1;
-      if (keys.right) steerInput += 1;
-      playerRacer.steerAngle = steerInput;
-      playerRacer.smoothSteer += (steerInput - playerRacer.smoothSteer) * Math.min(1, dt * 12);
+      // Strictly manual steering: 0 when neither Left nor Right is held
+      let steer = 0;
+      if (keys.left && !keys.right) steer = -1;
+      else if (keys.right && !keys.left) steer = 1;
+      playerRacer.steerInput = steer;
 
       const speedFactor = Math.min(1, Math.abs(playerRacer.speed) / 14);
-      playerRacer.lateral += steerInput * steerRate * 7.6 * speedFactor * dt;
+      if (steer !== 0) {
+        playerRacer.lateral += steer * steerRate * 7.6 * speedFactor * dt;
+      }
 
       const maxLat = roadHalfWidth - 1.35;
       if (Math.abs(playerRacer.lateral) > maxLat) {
@@ -1564,9 +1739,8 @@
           const safeSpan = Math.max(1.5, roadHalfWidth - 2.2);
           r.aiTargetLane = (Math.random() * 2 - 1) * safeSpan;
         }
-        const prevLat = r.lateral;
         r.lateral += (r.aiTargetLane - r.lateral) * Math.min(1, dt * 2.2);
-        r.smoothSteer = Math.max(-1, Math.min(1, (r.lateral - prevLat) * 6));
+        r.steerInput = 0;
 
         const rTotalProg = (r.lap - 1) * splineData.totalLen + r.s;
         const gap = pTotalProg - rTotalProg;
