@@ -1,4 +1,4 @@
-// HK Retro Racer (v16) — Full Drop-In Replacement (True Heading Steering + Audible Cantopop Synth)
+// HK Retro Racer (v17) — Full Drop-In Replacement (Solid Vehicle Collisions + Safari/iOS Audio Unlock)
 (() => {
   const FALLBACK_CARS = [
     { id: 'red_taxi', type: 'taxi', name: 'Red Urban Taxi', color: 0xd92626, roofColor: 0xe2e8f0, topSpeed: 76, accel: 78, handling: 76, note: 'Classic HK red-and-silver taxi • balanced city & highway handling.' },
@@ -35,7 +35,7 @@
   const isTouchDevice = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
   if (isTouchDevice) document.body.classList.add('touch-mode');
 
-  const STORAGE_KEY = 'hk_retro_racer_v16_save';
+  const STORAGE_KEY = 'hk_retro_racer_v17_save';
   const defaultSave = {
     unlockedIdx: 0,
     selectedTrackIdx: 0,
@@ -57,7 +57,7 @@
           leaderboards: parsed.leaderboards || {}
         };
       }
-      for (const oldKey of ['hk_retro_racer_v15_save', 'hk_retro_racer_v14_save', 'hk_retro_racer_v13_save', 'hk_retro_racer_v11_save', 'hk_retro_racer_v10_save']) {
+      for (const oldKey of ['hk_retro_racer_v16_save', 'hk_retro_racer_v15_save', 'hk_retro_racer_v14_save', 'hk_retro_racer_v13_save', 'hk_retro_racer_v11_save', 'hk_retro_racer_v10_save']) {
         const oldRaw = localStorage.getItem(oldKey);
         if (oldRaw) {
           const oldParsed = JSON.parse(oldRaw);
@@ -81,7 +81,7 @@
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(save)); } catch (_) {}
   }
 
-  // ===== 80s & 90s CANTOPOP 64-STEP MELODIC SYNTH RADIO =====
+  // ===== 80s & 90s CANTOPOP 64-STEP MELODIC SYNTH RADIO (SAFARI/IOS UNLOCKED) =====
   const NOTE_FREQ = {
     C2: 65.41, D2: 73.42, Eb2: 77.78, E2: 82.41, F2: 87.31, Fs2: 92.50, G2: 98.00, Ab2: 103.83, A2: 110.00, Bb2: 116.54, B2: 123.47,
     C3: 130.81, D3: 146.83, Eb3: 155.56, E3: 164.81, F3: 174.61, Fs3: 185.00, G3: 196.00, Ab3: 207.65, A3: 220.00, Bb3: 233.08, B3: 246.94,
@@ -382,54 +382,66 @@
 
   const synthRadio = {
     ctx: null,
-    masterGain: null,
     timerId: null,
     step: 0,
     songIndex: 0,
     userOverrideSong: false,
+    unlocked: false,
 
-    ensureCtx() {
+    unlockFromGesture() {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
       if (!this.ctx) {
-        const AudioCtx = window.AudioContext || window.webkitAudioContext;
-        if (AudioCtx) {
-          this.ctx = new AudioCtx();
-          this.masterGain = this.ctx.createGain();
-          this.masterGain.gain.setValueAtTime(save.musicEnabled ? 1.0 : 0.0001, this.ctx.currentTime);
-          this.masterGain.connect(this.ctx.destination);
-        }
+        this.ctx = new AudioCtx();
       }
-      if (this.ctx && this.ctx.state === 'suspended') {
+      if (this.ctx.state === 'suspended') {
         this.ctx.resume().catch(() => {});
       }
-      if (this.masterGain && this.ctx) {
-        this.masterGain.gain.setTargetAtTime(save.musicEnabled ? 1.0 : 0.0001, this.ctx.currentTime, 0.02);
+      // Play a 1-sample silent buffer directly inside the user gesture to unlock iOS/macOS Safari audio
+      if (!this.unlocked) {
+        try {
+          const buf = this.ctx.createBuffer(1, 1, 22050);
+          const src = this.ctx.createBufferSource();
+          src.buffer = buf;
+          src.connect(this.ctx.destination);
+          src.start(0);
+          this.unlocked = true;
+        } catch (_) {}
       }
     },
 
     playTone(freq, duration, type, gainPeak) {
-      if (!freq || !this.ctx || !this.masterGain || !save.musicEnabled) return;
+      if (!freq || !this.ctx || !save.musicEnabled) return;
       if (this.ctx.state === 'suspended') {
         this.ctx.resume().catch(() => {});
       }
+      if (this.ctx.state !== 'running') return;
+
       const now = this.ctx.currentTime;
       const osc = this.ctx.createOscillator();
       const gain = this.ctx.createGain();
       osc.type = type;
       osc.frequency.setValueAtTime(freq, now);
 
-      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.setValueAtTime(0.001, now);
       gain.gain.linearRampToValueAtTime(gainPeak, now + 0.015);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + Math.max(0.06, duration));
+      gain.gain.exponentialRampToValueAtTime(0.0005, now + Math.max(0.06, duration));
 
       osc.connect(gain);
-      gain.connect(this.masterGain);
+      gain.connect(this.ctx.destination);
       osc.start(now);
-      osc.stop(now + duration + 0.025);
+      osc.stop(now + duration + 0.03);
+    },
+
+    playCollisionSound() {
+      this.unlockFromGesture();
+      if (!this.ctx || this.ctx.state !== 'running' || !save.musicEnabled) return;
+      this.playTone(110, 0.14, 'sawtooth', 0.25);
+      this.playTone(72, 0.18, 'square', 0.22);
     },
 
     tick() {
       if (!save.musicEnabled) return;
-      this.ensureCtx();
       const song = CANTOPOP_SONGS[this.songIndex % CANTOPOP_SONGS.length];
       const stepDur = (60 / song.bpm) / 2;
       const len = song.lead.length || 64;
@@ -437,12 +449,12 @@
 
       const leadNote = song.lead[i];
       if (leadNote && NOTE_FREQ[leadNote]) {
-        this.playTone(NOTE_FREQ[leadNote], stepDur * (song.holdLead || 2), song.wave, 0.14);
+        this.playTone(NOTE_FREQ[leadNote], stepDur * (song.holdLead || 2), song.wave, 0.16);
       }
 
       const bassNote = song.bass[i];
       if (bassNote && NOTE_FREQ[bassNote]) {
-        this.playTone(NOTE_FREQ[bassNote], stepDur * (song.holdBass || 3.5), song.bassWave, 0.16);
+        this.playTone(NOTE_FREQ[bassNote], stepDur * (song.holdBass || 3.5), song.bassWave, 0.18);
       }
 
       this.step++;
@@ -451,7 +463,7 @@
     },
 
     start(targetSongIdx, forceSwitch = false) {
-      this.ensureCtx();
+      this.unlockFromGesture();
       if (typeof targetSongIdx === 'number' && (!this.userOverrideSong || forceSwitch)) {
         if (this.songIndex !== targetSongIdx) {
           this.songIndex = targetSongIdx % CANTOPOP_SONGS.length;
@@ -467,7 +479,7 @@
       this.userOverrideSong = true;
       this.songIndex = (this.songIndex + 1) % CANTOPOP_SONGS.length;
       this.step = 0;
-      this.ensureCtx();
+      this.unlockFromGesture();
       updateRadioButtons();
       if (save.musicEnabled) {
         this.tick();
@@ -491,14 +503,16 @@
     }
   };
 
-  const unlockAudioOnce = () => {
-    synthRadio.ensureCtx();
+  const handleFirstUserGesture = () => {
+    synthRadio.unlockFromGesture();
     if (save.musicEnabled && !synthRadio.timerId) {
       synthRadio.tick();
     }
   };
-  window.addEventListener('pointerdown', unlockAudioOnce, { passive: true });
-  window.addEventListener('keydown', unlockAudioOnce, { passive: true });
+  window.addEventListener('pointerdown', handleFirstUserGesture, { passive: true });
+  window.addEventListener('touchend', handleFirstUserGesture, { passive: true });
+  window.addEventListener('click', handleFirstUserGesture, { passive: true });
+  window.addEventListener('keydown', handleFirstUserGesture, { passive: true });
 
   function updateRadioButtons() {
     const song = CANTOPOP_SONGS[synthRadio.songIndex % CANTOPOP_SONGS.length];
@@ -530,14 +544,9 @@
     updateRadioButtons();
     if (save.musicEnabled) {
       synthRadio.start(synthRadio.songIndex, true);
-    } else {
-      if (synthRadio.timerId) {
-        clearTimeout(synthRadio.timerId);
-        synthRadio.timerId = null;
-      }
-      if (synthRadio.masterGain && synthRadio.ctx) {
-        synthRadio.masterGain.gain.setTargetAtTime(0.0001, synthRadio.ctx.currentTime, 0.02);
-      }
+    } else if (synthRadio.timerId) {
+      clearTimeout(synthRadio.timerId);
+      synthRadio.timerId = null;
     }
   }
 
@@ -732,6 +741,13 @@
       return 'police';
     }
     return 'taxi';
+  }
+
+  function getVehicleDimensions(carSpec) {
+    const kind = inferVehicleKind(carSpec);
+    if (kind === 'bus') return { halfW: 1.05, halfL: 2.65 };
+    if (kind === 'minibus') return { halfW: 0.96, halfL: 2.22 };
+    return { halfW: 0.92, halfL: 1.98 };
   }
 
   function addWheels(grp, positions, radius) {
@@ -959,7 +975,7 @@
         <div class="track-best">${bestStr}</div>
       `;
       card.addEventListener('click', () => {
-        synthRadio.ensureCtx();
+        synthRadio.unlockFromGesture();
         if (locked) return;
         save.selectedTrackIdx = idx;
         persistSave();
@@ -978,7 +994,7 @@
       chip.className = 'veh-chip' + (idx === save.selectedCarIdx ? ' selected' : '');
       chip.textContent = c.name || `Car ${idx + 1}`;
       chip.addEventListener('click', () => {
-        synthRadio.ensureCtx();
+        synthRadio.unlockFromGesture();
         save.selectedCarIdx = idx;
         persistSave();
         renderMenuLists();
@@ -990,7 +1006,7 @@
 
   document.querySelectorAll('#tier-tabs .tier-tab').forEach((btn) => {
     btn.addEventListener('click', () => {
-      synthRadio.ensureCtx();
+      synthRadio.unlockFromGesture();
       activeTierTab = Number(btn.dataset.tier);
       renderTierTabs();
       renderMenuLists();
@@ -999,7 +1015,7 @@
 
   document.querySelectorAll('#time-bar .pill-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
-      synthRadio.ensureCtx();
+      synthRadio.unlockFromGesture();
       document.querySelectorAll('#time-bar .pill-btn').forEach((b) => b.classList.remove('active'));
       btn.classList.add('active');
       save.timeMode = btn.dataset.time;
@@ -1014,7 +1030,7 @@
   document.getElementById('hud-song-btn').addEventListener('click', () => synthRadio.nextSong());
 
   document.getElementById('unlock-all-btn').addEventListener('click', () => {
-    synthRadio.ensureCtx();
+    synthRadio.unlockFromGesture();
     const tracks = window.HK_TRACKS || [];
     save.unlockedIdx = Math.max(0, tracks.length - 1);
     persistSave();
@@ -1257,20 +1273,21 @@
     }
   }
 
-  // ===== RACERS & TRUE HEADING STEERING =====
+  // ===== RACERS, TRUE HEADING STEERING & SOLID BOUNDING-BOX COLLISIONS =====
   const racers = [];
   let playerRacer = null;
+  let lastCrashSoundTime = 0;
   const _tmpPos = new THREE.Vector3();
   const _tmpTan = new THREE.Vector3();
   const _tmpRight = new THREE.Vector3();
 
   function yawFromTangent(tan) {
-    // In Three.js lookAt(+Z forward), local +Z maps to world (sin(yaw), 0, cos(yaw))
     return Math.atan2(tan.x, tan.z);
   }
 
   function createRacerEntity(carSpec, isPlayer, laneOffset, aiIdx) {
     const safeSpec = carSpec || FALLBACK_CARS[0];
+    const dims = getVehicleDimensions(safeSpec);
     const mesh = buildVehicleMesh(safeSpec);
     worldGroup.add(mesh);
     const tierScale = ((currentTrack && currentTrack.tier) || 1) - 1;
@@ -1278,6 +1295,8 @@
     return {
       isPlayer,
       carSpec: safeSpec,
+      halfW: dims.halfW,
+      halfL: dims.halfL,
       mesh,
       x: 0,
       z: 0,
@@ -1313,6 +1332,58 @@
     racer.mesh.position.set(racer.x, 0.04, racer.z);
     racer.mesh.rotation.set(0, racer.yaw, 0);
     return racer.nearestSample;
+  }
+
+  function resolveVehicleCollisions() {
+    if (!playerRacer) return;
+    for (const r of racers) {
+      if (r === playerRacer) continue;
+      const dx = playerRacer.x - r.x;
+      const dz = playerRacer.z - r.z;
+
+      // Project delta onto AI vehicle's local right & forward axes for exact box overlap
+      const sinY = Math.sin(r.yaw);
+      const cosY = Math.cos(r.yaw);
+      const localLong = dx * sinY + dz * cosY;
+      const localLat = dx * cosY - dz * sinY;
+
+      const minLong = playerRacer.halfL + r.halfL;
+      const minLat = playerRacer.halfW + r.halfW;
+
+      const overlapLong = minLong - Math.abs(localLong);
+      const overlapLat = minLat - Math.abs(localLat);
+
+      if (overlapLong > 0 && overlapLat > 0) {
+        if (overlapLong < overlapLat) {
+          // Front/rear impact: push player completely out along AI vehicle's forward/back axis
+          const sign = localLong >= 0 ? 1 : -1;
+          const push = overlapLong + 0.08;
+          playerRacer.x += sinY * sign * push;
+          playerRacer.z += cosY * sign * push;
+
+          if (sign < 0) {
+            // Player rear-ended AI car: stop forward momentum & bounce slightly slower than AI
+            playerRacer.speed = Math.min(playerRacer.speed, r.speed * 0.62);
+          } else {
+            // AI bumped player from behind
+            playerRacer.speed = Math.max(playerRacer.speed, r.speed * 0.92);
+          }
+        } else {
+          // Side-to-side scrape: push player cleanly out laterally
+          const sign = localLat >= 0 ? 1 : -1;
+          const push = overlapLat + 0.08;
+          playerRacer.x += cosY * sign * push;
+          playerRacer.z -= sinY * sign * push;
+          playerRacer.speed *= 0.88;
+        }
+
+        const nowMs = performance.now();
+        if (nowMs - lastCrashSoundTime > 260) {
+          lastCrashSoundTime = nowMs;
+          synthRadio.playCollisionSound();
+        }
+      }
+    }
   }
 
   function findNearestTrackSample(x, z, hintIdx) {
@@ -1383,7 +1454,7 @@
     const el = document.getElementById(id);
     if (!el) return;
     const setState = (val) => {
-      synthRadio.ensureCtx();
+      synthRadio.unlockFromGesture();
       keys[prop] = val;
       el.classList.toggle('active', val);
     };
@@ -1400,7 +1471,7 @@
   const autoBtn = document.getElementById('btn-auto');
   if (autoBtn) {
     autoBtn.addEventListener('click', () => {
-      synthRadio.ensureCtx();
+      synthRadio.unlockFromGesture();
       autoGas = !autoGas;
       autoBtn.classList.toggle('on', autoGas);
     });
@@ -1422,7 +1493,7 @@
   const lbModal = document.getElementById('lb-modal');
 
   function startRace() {
-    synthRadio.ensureCtx();
+    synthRadio.unlockFromGesture();
     keys.left = false;
     keys.right = false;
     keys.gas = false;
@@ -1442,7 +1513,7 @@
     for (let i = 0; i < 7; i++) {
       const aiCar = aiPool[(save.selectedCarIdx + i + 1) % aiPool.length];
       const ai = createRacerEntity(aiCar, false, lanes[i % lanes.length], i);
-      placeRacerAtSpline(ai, 16 + i * 4.0, lanes[i % lanes.length]);
+      placeRacerAtSpline(ai, 18 + i * 5.2, lanes[i % lanes.length]);
       racers.push(ai);
     }
 
@@ -1554,7 +1625,7 @@
   });
 
   document.getElementById('open-lb-btn').addEventListener('click', () => {
-    synthRadio.ensureCtx();
+    synthRadio.unlockFromGesture();
     const tracks = window.HK_TRACKS || [];
     const tr = tracks[save.selectedTrackIdx] || tracks[0];
     if (!tr) return;
@@ -1733,7 +1804,6 @@
         if (Math.abs(playerRacer.speed) < 0.2) playerRacer.speed = 0;
       }
 
-      // True heading steering: car only turns when Left or Right is pressed
       let steer = 0;
       if (keys.left && !keys.right) steer = 1;
       else if (keys.right && !keys.left) steer = -1;
@@ -1744,56 +1814,10 @@
         playerRacer.yaw += steer * turnRate * moveFactor * revSign * dt;
       }
 
-      // Move strictly along the car's own heading vector
       playerRacer.x += Math.sin(playerRacer.yaw) * playerRacer.speed * dt;
       playerRacer.z += Math.cos(playerRacer.yaw) * playerRacer.speed * dt;
 
-      // Guardrail collision if car runs off the road edge
-      const near = findNearestTrackSample(playerRacer.x, playerRacer.z, lastPlayerSample);
-      const sampleIdx = near.idx;
-      const sm = splineData.samples[sampleIdx] || { t: 0, pos: new THREE.Vector3(), right: new THREE.Vector3(1, 0, 0), tangent: new THREE.Vector3(0, 0, 1) };
-      const maxLat = roadHalfWidth - 1.3;
-
-      if (Math.abs(near.signedLat) > maxLat) {
-        const clampedLat = Math.sign(near.signedLat) * maxLat;
-        playerRacer.x = sm.pos.x + sm.right.x * clampedLat;
-        playerRacer.z = sm.pos.z + sm.right.z * clampedLat;
-        playerRacer.speed *= Math.pow(0.65, dt);
-        // Gently align yaw toward road tangent when scraping guardrail so player isn't stuck facing a wall
-        const roadYaw = yawFromTangent(sm.tangent);
-        let diff = roadYaw - playerRacer.yaw;
-        while (diff > Math.PI) diff -= Math.PI * 2;
-        while (diff < -Math.PI) diff += Math.PI * 2;
-        playerRacer.yaw += diff * Math.min(1, dt * 5);
-      }
-
-      playerRacer.mesh.position.set(playerRacer.x, 0.04, playerRacer.z);
-      playerRacer.mesh.rotation.set(0, playerRacer.yaw, 0);
-
-      // Update race distance & lap progress from closest track sample
-      const prevFrac = lastPlayerSample / SAMPLE_COUNT;
-      const curFrac = sampleIdx / SAMPLE_COUNT;
-      if (prevFrac > 0.75 && curFrac < 0.25 && playerRacer.speed > 5) {
-        playerRacer.lap += 1;
-        lastCheckpointIndex = 0;
-        checkpointTimer = (currentTrack && currentTrack.checkpointTime) || 35;
-        if (playerRacer.lap > TOTAL_LAPS) {
-          playerRacer.finished = true;
-          playerRacer.finishTime = raceElapsed;
-          showFinishModal(false);
-          return;
-        }
-      }
-      lastPlayerSample = sampleIdx;
-      playerRacer.s = curFrac * (splineData.totalLen || 1000);
-
-      const cpQuarter = Math.floor(curFrac * 4);
-      if (cpQuarter > lastCheckpointIndex) {
-        lastCheckpointIndex = cpQuarter;
-        checkpointTimer = Math.min(42, checkpointTimer + ((currentTrack && currentTrack.checkpointTime) || 35) * 0.52);
-      }
-
-      // Update AI racers
+      // Update AI racers first so collision resolution pushes player against current AI positions
       const pTotalProg = (playerRacer.lap - 1) * splineData.totalLen + playerRacer.s;
       for (const r of racers) {
         if (r.isPlayer) continue;
@@ -1818,16 +1842,52 @@
           r.lap += 1;
         }
         placeRacerAtSpline(r, nextS, r.lateral);
+      }
 
-        const dx = r.x - playerRacer.x;
-        const dz = r.z - playerRacer.z;
-        const distSq = dx * dx + dz * dz;
-        if (distSq < 3.8) {
-          const pushAngle = Math.atan2(playerRacer.x - r.x, playerRacer.z - r.z);
-          playerRacer.x += Math.sin(pushAngle) * 0.55;
-          playerRacer.z += Math.cos(pushAngle) * 0.55;
-          playerRacer.speed *= 0.92;
+      // Solid bounding-box collisions: player cannot pass through AI cars
+      resolveVehicleCollisions();
+
+      // Guardrail collision if car runs off the road edge
+      const near = findNearestTrackSample(playerRacer.x, playerRacer.z, lastPlayerSample);
+      const sampleIdx = near.idx;
+      const sm = splineData.samples[sampleIdx] || { t: 0, pos: new THREE.Vector3(), right: new THREE.Vector3(1, 0, 0), tangent: new THREE.Vector3(0, 0, 1) };
+      const maxLat = roadHalfWidth - 1.3;
+
+      if (Math.abs(near.signedLat) > maxLat) {
+        const clampedLat = Math.sign(near.signedLat) * maxLat;
+        playerRacer.x = sm.pos.x + sm.right.x * clampedLat;
+        playerRacer.z = sm.pos.z + sm.right.z * clampedLat;
+        playerRacer.speed *= Math.pow(0.65, dt);
+        const roadYaw = yawFromTangent(sm.tangent);
+        let diff = roadYaw - playerRacer.yaw;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        playerRacer.yaw += diff * Math.min(1, dt * 5);
+      }
+
+      playerRacer.mesh.position.set(playerRacer.x, 0.04, playerRacer.z);
+      playerRacer.mesh.rotation.set(0, playerRacer.yaw, 0);
+
+      const prevFrac = lastPlayerSample / SAMPLE_COUNT;
+      const curFrac = sampleIdx / SAMPLE_COUNT;
+      if (prevFrac > 0.75 && curFrac < 0.25 && playerRacer.speed > 5) {
+        playerRacer.lap += 1;
+        lastCheckpointIndex = 0;
+        checkpointTimer = (currentTrack && currentTrack.checkpointTime) || 35;
+        if (playerRacer.lap > TOTAL_LAPS) {
+          playerRacer.finished = true;
+          playerRacer.finishTime = raceElapsed;
+          showFinishModal(false);
+          return;
         }
+      }
+      lastPlayerSample = sampleIdx;
+      playerRacer.s = curFrac * (splineData.totalLen || 1000);
+
+      const cpQuarter = Math.floor(curFrac * 4);
+      if (cpQuarter > lastCheckpointIndex) {
+        lastCheckpointIndex = cpQuarter;
+        checkpointTimer = Math.min(42, checkpointTimer + ((currentTrack && currentTrack.checkpointTime) || 35) * 0.52);
       }
 
       const dDist = currentTrack && currentTrack.districts ? currentTrack.districts : [];
