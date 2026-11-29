@@ -1,5 +1,28 @@
 // HK Retro Racer (v13) — 3 Tiers, 12 HK Circuits, Playable Progressive AI & 80s/90s Cantopop Synth Radio
 (() => {
+  const FALLBACK_CARS = [
+    { name: 'Red Urban Taxi', color: 0xd92626, roofColor: 0xe2e8f0, topSpeed: 76, accel: 78, handling: 76, note: 'Classic HK red-and-silver taxi • balanced city & highway handling.' },
+    { name: 'NT Green Taxi', color: 0x0f8a5f, roofColor: 0xe2e8f0, topSpeed: 78, accel: 75, handling: 78, note: 'New Territories green taxi • steady poise on sweeping roads.' },
+    { name: 'Lantau Blue Taxi', color: 0x1d6fd6, roofColor: 0xe2e8f0, topSpeed: 75, accel: 80, handling: 77, note: 'Lantau blue taxi • quick off-the-line response.' },
+    { name: 'HK Police Patrol', color: 0xf8fafc, roofColor: 0x1e3a8a, hasLightbar: true, topSpeed: 82, accel: 80, handling: 79, note: 'High-visibility patrol unit • composed high-speed stability.' },
+    { name: 'Kowloon Minibus', color: 0xfacc15, roofColor: 0x991b1b, topSpeed: 74, accel: 76, handling: 74, note: '16-seat yellow/red minibus • sturdy chassis with forgiving drift.' },
+    { name: 'Street Coupe GT', color: 0x00bcd4, roofColor: 0x0f172a, topSpeed: 84, accel: 79, handling: 81, note: 'Sporty compact coupe • sharp turn-in for Tier 2 & Tier 3 corners.' },
+    { name: 'Harbour Cruiser', color: 0xf97316, roofColor: 0x1e293b, topSpeed: 80, accel: 82, handling: 78, note: 'All-rounder street car • smooth acceleration out of hairpins.' }
+  ];
+
+  function getCarsList() {
+    const candidates = [
+      window.HK_CARS,
+      window.CARS,
+      window.HK_VEHICLES,
+      window.VEHICLES
+    ];
+    for (const c of candidates) {
+      if (Array.isArray(c) && c.length > 0) return c;
+    }
+    return FALLBACK_CARS;
+  }
+
   const canvas = document.getElementById('game-canvas');
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -34,7 +57,6 @@
           leaderboards: parsed.leaderboards || {}
         };
       }
-      // Migrate v10/v11 saves if present
       for (const oldKey of ['hk_retro_racer_v11_save', 'hk_retro_racer_v10_save']) {
         const oldRaw = localStorage.getItem(oldKey);
         if (oldRaw) {
@@ -70,7 +92,6 @@
     C2: 65.41, D2: 73.42, Eb2: 77.78, E2: 82.41, F2: 87.31, G2: 98.00, A2: 110.00, B2: 123.47
   };
 
-  // 13 distinct synth loops: index 0 = Menu groove, indices 1..12 = Circuits 1..12
   const CANTOPOP_SONGS = [
     {
       label: 'City Pop Sunset',
@@ -101,7 +122,7 @@
       bpm: 132,
       wave: 'sawtooth',
       bassWave: 'square',
-      lead: ['E5', 'E5', 'Ds5', 'E5', 'G5', 'E5', 'B4', null, 'D5', 'D5', 'C5', 'D5', 'F5', 'D5', 'A4', null],
+      lead: ['E5', 'E5', 'Fs5', 'E5', 'G5', 'E5', 'B4', null, 'D5', 'D5', 'C5', 'D5', 'F5', 'D5', 'A4', null],
       bass: ['E2', 'E3', 'E2', 'E3', 'A2', 'A3', 'A2', 'A3', 'B2', 'B3', 'B2', 'B3', 'E2', 'E3', 'B2', 'G2']
     },
     {
@@ -216,7 +237,7 @@
     tick() {
       if (!save.musicEnabled) return;
       const song = CANTOPOP_SONGS[this.songIndex % CANTOPOP_SONGS.length];
-      const stepDur = (60 / song.bpm) / 2; // 8th notes
+      const stepDur = (60 / song.bpm) / 2;
       const i = this.step % 16;
 
       const leadNote = song.lead[i];
@@ -492,10 +513,13 @@
   }
   resizeGarage();
 
-  function buildVehicleMesh(carSpec) {
+  function buildVehicleMesh(rawSpec) {
+    const carSpec = rawSpec || FALLBACK_CARS[0];
     const grp = new THREE.Group();
-    const bodyMat = new THREE.MeshStandardMaterial({ color: carSpec.color, metalness: 0.35, roughness: 0.35 });
-    const cabinMat = new THREE.MeshStandardMaterial({ color: carSpec.roofColor || 0xe2e8f0, metalness: 0.2, roughness: 0.3 });
+    const bodyColor = carSpec.color !== undefined ? carSpec.color : 0xd92626;
+    const roofColor = carSpec.roofColor !== undefined ? carSpec.roofColor : 0xe2e8f0;
+    const bodyMat = new THREE.MeshStandardMaterial({ color: bodyColor, metalness: 0.35, roughness: 0.35 });
+    const cabinMat = new THREE.MeshStandardMaterial({ color: roofColor, metalness: 0.2, roughness: 0.3 });
     const glassMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.8, roughness: 0.15 });
 
     const chassis = new THREE.Mesh(new THREE.BoxGeometry(1.76, 0.56, 3.85), bodyMat);
@@ -544,19 +568,23 @@
   }
 
   function refreshGaragePreview() {
-    const cars = window.HK_CARS || [];
+    const cars = getCarsList();
+    if (save.selectedCarIdx >= cars.length) save.selectedCarIdx = 0;
     const car = cars[save.selectedCarIdx] || cars[0];
     if (!car) return;
     if (garageCarMesh) gScene.remove(garageCarMesh);
     garageCarMesh = buildVehicleMesh(car);
     gScene.add(garageCarMesh);
 
-    document.getElementById('stat-speed').style.width = `${car.topSpeed}%`;
-    document.getElementById('stat-accel').style.width = `${car.accel}%`;
-    document.getElementById('stat-handle').style.width = `${car.handling}%`;
-    document.getElementById('val-speed').textContent = car.topSpeed;
-    document.getElementById('val-accel').textContent = car.accel;
-    document.getElementById('val-handle').textContent = car.handling;
+    const sp = Number(car.topSpeed) || 75;
+    const ac = Number(car.accel) || 75;
+    const ha = Number(car.handling) || 75;
+    document.getElementById('stat-speed').style.width = `${sp}%`;
+    document.getElementById('stat-accel').style.width = `${ac}%`;
+    document.getElementById('stat-handle').style.width = `${ha}%`;
+    document.getElementById('val-speed').textContent = sp;
+    document.getElementById('val-accel').textContent = ac;
+    document.getElementById('val-handle').textContent = ha;
     document.getElementById('veh-note').textContent = car.note || '';
   }
 
@@ -578,7 +606,7 @@
 
   function renderMenuLists() {
     const tracks = window.HK_TRACKS || [];
-    const cars = window.HK_CARS || [];
+    const cars = getCarsList();
     const trackListEl = document.getElementById('track-list');
     trackListEl.innerHTML = '';
 
@@ -617,7 +645,7 @@
     cars.forEach((c, idx) => {
       const chip = document.createElement('button');
       chip.className = 'veh-chip' + (idx === save.selectedCarIdx ? ' selected' : '');
-      chip.textContent = c.name;
+      chip.textContent = c.name || `Car ${idx + 1}`;
       chip.addEventListener('click', () => {
         synthRadio.ensureCtx();
         save.selectedCarIdx = idx;
@@ -668,7 +696,6 @@
 
   let currentSpline = null;
   let currentTrack = null;
-  let trackSamples = [];
   const SAMPLE_COUNT = 420;
   let roadHalfWidth = 8.4;
 
@@ -716,7 +743,17 @@
     applySkyTheme();
 
     const tracks = window.HK_TRACKS || [];
-    currentTrack = tracks[trackIdx] || tracks[0];
+    currentTrack = tracks[trackIdx] || tracks[0] || {
+      id: 'iec',
+      tier: 1,
+      name: 'Island Eastern Corridor',
+      starText: '★',
+      songTitle: '紅日 • Hacken Lee',
+      roadHalfWidth: 9.0,
+      aiPace: 0.92,
+      checkpointTime: 36,
+      controlPoints: [[0, 0], [160, 0], [320, 40], [450, 140], [500, 290], [440, 440], [300, 520], [120, 510], [-40, 430], [-110, 290]]
+    };
     roadHalfWidth = currentTrack.roadHalfWidth || 8.4;
 
     const cp3 = currentTrack.controlPoints.map(([x, z]) => new THREE.Vector3(x, 0, z));
@@ -796,9 +833,9 @@
     const gantry = new THREE.Group();
     const pillarGeo = new THREE.BoxGeometry(0.6, 6.5, 0.6);
     const pillarMat = new THREE.MeshLambertMaterial({ color: 0xf59e0b });
+    const rVec = new THREE.Vector3(-startTan.z, 0, startTan.x).normalize();
     const leftP = new THREE.Mesh(pillarGeo, pillarMat);
     const rightP = new THREE.Mesh(pillarGeo, pillarMat);
-    const rVec = new THREE.Vector3(-startTan.z, 0, startTan.x).normalize();
     leftP.position.set(-rVec.x * (roadHalfWidth + 0.8), 3.25, -rVec.z * (roadHalfWidth + 0.8));
     rightP.position.set(rVec.x * (roadHalfWidth + 0.8), 3.25, rVec.z * (roadHalfWidth + 0.8));
     const banner = new THREE.Mesh(
@@ -894,13 +931,14 @@
   let playerRacer = null;
 
   function createRacerEntity(carSpec, isPlayer, laneOffset, aiIdx) {
-    const mesh = buildVehicleMesh(carSpec);
+    const safeSpec = carSpec || FALLBACK_CARS[0];
+    const mesh = buildVehicleMesh(safeSpec);
     worldGroup.add(mesh);
     const tierScale = ((currentTrack && currentTrack.tier) || 1) - 1;
     const basePace = (currentTrack && currentTrack.aiPace) || 1.0;
     return {
       isPlayer,
-      carSpec,
+      carSpec: safeSpec,
       mesh,
       s: 0,
       lateral: laneOffset,
@@ -916,34 +954,9 @@
     };
   }
 
-  function findClosestSample(pos, hintIdx) {
-    const samples = splineData.samples;
-    const n = samples.length;
-    let bestIdx = 0;
-    let bestDistSq = Infinity;
-    if (typeof hintIdx === 'number' && hintIdx >= 0) {
-      for (let offset = -35; offset <= 35; offset++) {
-        const idx = (hintIdx + offset + n) % n;
-        const dSq = samples[idx].pos.distanceToSquared(pos);
-        if (dSq < bestDistSq) {
-          bestDistSq = dSq;
-          bestIdx = idx;
-        }
-      }
-      if (bestDistSq < 420) return bestIdx;
-    }
-    for (let i = 0; i < n; i++) {
-      const dSq = samples[i].pos.distanceToSquared(pos);
-      if (dSq < bestDistSq) {
-        bestDistSq = dSq;
-        bestIdx = i;
-      }
-    }
-    return bestIdx;
-  }
-
   function positionRacerOnTrack(racer) {
-    const totalLen = splineData.totalLen;
+    if (!splineData.samples.length) return 0;
+    const totalLen = splineData.totalLen || 1000;
     const wrappedS = ((racer.s % totalLen) + totalLen) % totalLen;
     const u = wrappedS / totalLen;
     const sampleIdx = Math.min(SAMPLE_COUNT - 1, Math.floor(u * SAMPLE_COUNT));
@@ -1039,8 +1052,8 @@
     racers.forEach((r) => worldGroup.remove(r.mesh));
     racers.length = 0;
 
-    const cars = window.HK_CARS || [];
-    const pCar = cars[save.selectedCarIdx] || cars[0];
+    const cars = getCarsList();
+    const pCar = cars[save.selectedCarIdx] || cars[0] || FALLBACK_CARS[0];
 
     const lanes = [-3.2, -1.9, -0.6, 0.7, 2.0, 3.3, -2.5, 1.3];
     for (let i = 0; i < 7; i++) {
@@ -1064,7 +1077,7 @@
 
     menuEl.classList.add('hidden');
     hudEl.classList.add('active');
-    document.getElementById('hud-veh').textContent = pCar.name;
+    document.getElementById('hud-veh').textContent = pCar.name || 'HK TAXI';
 
     synthRadio.syncForTrack(save.selectedTrackIdx);
     synthRadio.start(save.selectedTrackIdx + 1, !synthRadio.userOverrideSong);
@@ -1161,6 +1174,7 @@
     synthRadio.ensureCtx();
     const tracks = window.HK_TRACKS || [];
     const tr = tracks[save.selectedTrackIdx] || tracks[0];
+    if (!tr) return;
     document.getElementById('lb-title').textContent = `${tr.name} — TOP 5`;
     const tbody = document.getElementById('lb-body');
     tbody.innerHTML = '';
@@ -1285,10 +1299,10 @@
         return;
       }
 
-      const car = playerRacer.carSpec || { topSpeed: 75, accel: 75, handling: 75 };
-      const maxSpd = 38 + (car.topSpeed / 100) * 18;
-      const accelRate = 22 + (car.accel / 100) * 18;
-      const steerRate = 2.1 + (car.handling / 100) * 1.4;
+      const car = playerRacer.carSpec || FALLBACK_CARS[0];
+      const maxSpd = 38 + ((car.topSpeed || 75) / 100) * 18;
+      const accelRate = 22 + ((car.accel || 75) / 100) * 18;
+      const steerRate = 2.1 + ((car.handling || 75) / 100) * 1.4;
 
       const throttle = keys.gas || autoGas;
       if (throttle) {
@@ -1336,7 +1350,6 @@
       }
       lastPlayerSample = sampleIdx;
 
-      // Update AI racers with gentle playable catch-up
       const pTotalProg = (playerRacer.lap - 1) * splineData.totalLen + playerRacer.s;
       for (const r of racers) {
         if (r.isPlayer) continue;
@@ -1373,7 +1386,7 @@
         }
       }
 
-      const sm = splineData.samples[sampleIdx];
+      const sm = splineData.samples[sampleIdx] || { t: 0 };
       const dDist = currentTrack && currentTrack.districts ? currentTrack.districts : [];
       let dName = currentTrack ? currentTrack.name.toUpperCase() : 'HONG KONG';
       for (const d of dDist) {
@@ -1382,7 +1395,7 @@
       document.getElementById('district-text').textContent = dName;
 
       const upcomingIdx = (sampleIdx + 24) % SAMPLE_COUNT;
-      const curv = splineData.samples[upcomingIdx].curvature;
+      const curv = (splineData.samples[upcomingIdx] && splineData.samples[upcomingIdx].curvature) || 0;
       let cornerLabel = 'STRAIGHT';
       let warnCorner = false;
       if (curv > 0.16) { cornerLabel = '◀ SHARP LEFT'; warnCorner = true; }
@@ -1430,7 +1443,6 @@
     resizeGarage();
   });
 
-  // Initial boot
   syncTierTabToSelectedTrack();
   renderTierTabs();
   renderMenuLists();
