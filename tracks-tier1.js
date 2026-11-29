@@ -1,11 +1,13 @@
-// HK Retro Racer (v10) — Path A Scenery Upgrade: Textured HK Facades, Glowing Neon & Hero Landmarks
-
+// HK Retro Racer (v13) — 12 Circuits Across 3 Tiers with Progressive Difficulty & Cantopop Pairing
 window.HK_TRACKS = [
+  // ================= TIER 1 (Tracks 1-4) =================
   {
     id: 'iec',
+    tier: 1,
     name: 'Island Eastern Corridor',
     stars: 1,
     starText: '★',
+    songTitle: '紅日 • Hacken Lee',
     subtitle: 'Elevated harbour highway • Kowloon/ICC skyline, Lion Rock & Monster Building',
     roadHalfWidth: 9.0,
     aiPace: 0.92,
@@ -25,776 +27,264 @@ window.HK_TRACKS = [
   },
   {
     id: 'tko',
+    tier: 1,
     name: 'TKO Cross Bay Link',
     stars: 2,
     starText: '★★',
-    subtitle: 'Sweeping Butterfly Bridge curves • Junk Bay, LOHAS Park & Tunnel',
+    songTitle: '半斤八兩 • Sam Hui',
+    subtitle: 'Sweeping Junk Bay sea-crossing curves • Harbour towers & coastal bridge',
     roadHalfWidth: 8.6,
-    aiPace: 0.96,
+    aiPace: 0.94,
     checkpointTime: 35,
     hasTrams: false,
     districts: [
-      { t: 0.0, name: 'CROSS BAY LINK APPROACH' },
-      { t: 0.24, name: 'BUTTERFLY ARCH BRIDGE' },
-      { t: 0.55, name: 'LOHAS PARK WATERFRONT' },
-      { t: 0.80, name: 'TKO–LAM TIN TUNNEL PORTAL' }
+      { t: 0.0, name: 'TSEUNG KWAN O SOUTH' },
+      { t: 0.28, name: 'CROSS BAY BRIDGE' },
+      { t: 0.58, name: 'LOHAS COASTAL CURVE' },
+      { t: 0.82, name: 'JUNK BAY PROMENADE' }
     ],
     controlPoints: [
-      [0, 0], [150, 0], [290, 20], [420, 110], [460, 240],
-      [350, 330], [260, 420], [310, 550], [170, 620], [10, 560],
-      [-110, 420], [-70, 240], [-120, 110], [-70, 25]
+      [0, 0], [190, -10], [370, 55], [470, 195], [430, 370],
+      [270, 480], [70, 470], [-95, 365], [-140, 185], [-75, 50]
     ]
   },
   {
     id: 'tst',
+    tier: 1,
     name: 'TST · Jordan · West Kowloon',
     stars: 3,
     starText: '★★★',
-    subtitle: 'Nathan Rd Cantonese neon, Temple St, Clock Tower, Space Museum, M+ & ICC',
-    roadHalfWidth: 8.2,
-    aiPace: 1.0,
+    songTitle: '愛情陷阱 • Alan Tam',
+    subtitle: 'Neon city avenues • Kowloon towers, Lion Rock & West Kowloon corridor',
+    roadHalfWidth: 8.3,
+    aiPace: 0.96,
     checkpointTime: 34,
     hasTrams: false,
     districts: [
-      { t: 0.0, name: 'NATHAN RD • NEON CORRIDOR' },
-      { t: 0.22, name: 'JORDAN • TEMPLE ST' },
-      { t: 0.48, name: 'WEST KOWLOON • M+ & ICC' },
-      { t: 0.74, name: 'TST WATERFRONT • CLOCK TOWER' }
+      { t: 0.0, name: 'TSIM SHA TSUI EAST' },
+      { t: 0.24, name: 'NATHAN ROAD NEON' },
+      { t: 0.50, name: 'JORDAN INTERSECTION' },
+      { t: 0.76, name: 'WEST KOWLOON HARBOUR' }
     ],
     controlPoints: [
-      [0, 0], [140, 0], [250, 15], [310, 95], [270, 195],
-      [360, 285], [330, 410], [200, 455], [75, 420], [-20, 480],
-      [-150, 440], [-195, 310], [-130, 185], [-160, 75], [-85, 10]
+      [0, 0], [175, 0], [235, 130], [390, 195], [430, 355],
+      [285, 475], [115, 445], [55, 305], [-95, 240], [-115, 95]
     ]
   },
   {
-    id: 'central',
+    id: 'cwb',
+    tier: 1,
     name: 'Central · Wan Chai · Causeway Bay',
     stars: 4,
     starText: '★★★★',
-    subtitle: 'Technical 90° city corners • Live Ding Ding Trams • BOC, HSBC & HKCEC',
+    songTitle: 'Monica • Leslie Cheung',
+    subtitle: 'Technical 90° city corners • Ding Ding Trams, IFC/Bank of China & Monster Building',
     roadHalfWidth: 8.0,
-    aiPace: 1.04,
+    aiPace: 0.98,
     checkpointTime: 33,
     hasTrams: true,
     districts: [
-      { t: 0.0, name: 'CENTRAL • BOC & HSBC' },
-      { t: 0.26, name: 'WAN CHAI • HKCEC & BAUHINIA' },
-      { t: 0.54, name: 'CAUSEWAY BAY • SOGO & VIC PARK' },
-      { t: 0.80, name: 'DES VOEUX RD • TRAMWAY' }
+      { t: 0.0, name: 'CAUSEWAY BAY SOGO' },
+      { t: 0.25, name: 'WAN CHAI TRAMWAY' },
+      { t: 0.52, name: 'ADMIRALTY FLYOVER' },
+      { t: 0.78, name: 'CENTRAL FINANCIAL CORE' }
     ],
     controlPoints: [
-      [0, 0], [130, 0], [230, 5], [260, 45], [260, 155],
-      [355, 185], [390, 275], [340, 365], [220, 375], [160, 465],
-      [30, 485], [-75, 430], [-95, 320], [-190, 280], [-210, 175],
-      [-125, 125], [-115, 35], [-60, 2]
+      [0, 0], [180, 0], [180, 155], [350, 155], [350, 335],
+      [175, 335], [175, 485], [-25, 485], [-25, 290], [-130, 290],
+      [-130, 115], [0, 115]
+    ]
+  },
+
+  // ================= TIER 2 (Tracks 5-8) =================
+  {
+    id: 'tsingma',
+    tier: 2,
+    name: 'Tsing Ma Bridge & Lantau Link',
+    stars: 5,
+    starText: '★★★★★',
+    songTitle: '壞女孩 • Anita Mui',
+    subtitle: 'High-speed suspension span • Long sea straights, sweeping towers & brisk gusts',
+    roadHalfWidth: 7.9,
+    aiPace: 1.00,
+    checkpointTime: 33,
+    hasTrams: false,
+    districts: [
+      { t: 0.0, name: 'TSING YI APPROACH' },
+      { t: 0.27, name: 'TSING MA MAIN SPAN' },
+      { t: 0.56, name: 'MA WAN CHANNEL' },
+      { t: 0.80, name: 'LANTAU LINK CAUSEWAY' }
+    ],
+    controlPoints: [
+      [0, 0], [230, 0], [450, 35], [560, 175], [510, 360],
+      [320, 470], [110, 455], [-55, 335], [-115, 165], [-50, 45]
+    ]
+  },
+  {
+    id: 'tuenmun',
+    tier: 2,
+    name: 'Tuen Mun Road & Ting Kau Bridge',
+    stars: 6,
+    starText: '★★★★★★',
+    songTitle: '夢中人 • Faye Wong',
+    subtitle: 'Fast coastal expressway • Cable-stayed bridge bends & rolling highway traffic',
+    roadHalfWidth: 7.7,
+    aiPace: 1.02,
+    checkpointTime: 32,
+    hasTrams: false,
+    districts: [
+      { t: 0.0, name: 'TING KAU CABLE BRIDGE' },
+      { t: 0.26, name: 'SO KWUN WAT COAST' },
+      { t: 0.54, name: 'TUEN MUN EXPRESSWAY' },
+      { t: 0.80, name: 'CASTLE PEAK BAY' }
+    ],
+    controlPoints: [
+      [0, 0], [210, -20], [395, 70], [485, 225], [380, 385],
+      [445, 520], [260, 575], [85, 470], [-65, 340], [-95, 130]
+    ]
+  },
+  {
+    id: 'lionrock',
+    tier: 2,
+    name: 'Lion Rock Tunnel & Sha Tin Expressway',
+    stars: 7,
+    starText: '★★★★★★★',
+    songTitle: '對你愛不完 • Aaron Kwok',
+    subtitle: 'High-tempo valley link • Tunnel rush, Lion Rock ridge & Sha Tin river straight',
+    roadHalfWidth: 7.5,
+    aiPace: 1.04,
+    checkpointTime: 31.5,
+    hasTrams: false,
+    districts: [
+      { t: 0.0, name: 'LION ROCK SOUTH PORTAL' },
+      { t: 0.25, name: 'LION ROCK RIDGE TUNNEL' },
+      { t: 0.53, name: 'SHA TIN SHING MUN RIVER' },
+      { t: 0.78, name: 'TAI WAI INTERCHANGE' }
+    ],
+    controlPoints: [
+      [0, 0], [185, 0], [340, 95], [470, 245], [395, 430],
+      [215, 515], [35, 455], [-60, 315], [25, 185], [-70, 75]
+    ]
+  },
+  {
+    id: 'repulse',
+    tier: 2,
+    name: 'Aberdeen Tunnel & Repulse Bay Coast',
+    stars: 8,
+    starText: '★★★★★★★★',
+    songTitle: '獨自去偷歡 • Andy Lau',
+    subtitle: 'Southside coastal sweepers • Tunnel exit, Deep Water Bay & Repulse Bay curves',
+    roadHalfWidth: 7.4,
+    aiPace: 1.06,
+    checkpointTime: 31,
+    hasTrams: false,
+    districts: [
+      { t: 0.0, name: 'ABERDEEN TUNNEL SOUTH' },
+      { t: 0.25, name: 'DEEP WATER BAY CURVE' },
+      { t: 0.52, name: 'REPULSE BAY BEACHFRONT' },
+      { t: 0.78, name: 'ISLAND ROAD RIDGE' }
+    ],
+    controlPoints: [
+      [0, 0], [170, -25], [335, 55], [425, 205], [335, 330],
+      [455, 455], [305, 565], [115, 505], [-35, 360], [-85, 155]
+    ]
+  },
+
+  // ================= TIER 3 (Tracks 9-12) =================
+  {
+    id: 'taipo',
+    tier: 3,
+    name: 'Tai Po Road (Kowloon Reservoir)',
+    stars: 9,
+    starText: '★★★★★★★★★',
+    songTitle: '跳舞街 • Priscilla Chan',
+    subtitle: 'Hillside S-bends • Reservoir overlook, tight corners & steady braking rhythm',
+    roadHalfWidth: 7.3,
+    aiPace: 1.08,
+    checkpointTime: 31,
+    hasTrams: false,
+    districts: [
+      { t: 0.0, name: 'SHEK KIP MEI CLIMB' },
+      { t: 0.25, name: 'KOWLOON RESERVOIR DAM' },
+      { t: 0.52, name: 'KAM SHAN RIDGE S-CURVES' },
+      { t: 0.78, name: 'SHA TIN HEIGHTS DESCENT' }
+    ],
+    controlPoints: [
+      [0, 0], [145, -35], [260, 75], [195, 195], [365, 265],
+      [410, 415], [255, 515], [85, 455], [120, 315], [-55, 220],
+      [-95, 85]
+    ]
+  },
+  {
+    id: 'saikung',
+    tier: 3,
+    name: 'Clear Water Bay & Sai Kung Twist',
+    stars: 10,
+    starText: '★★★★★★★★★★',
+    songTitle: 'Sugar in the Marmalade • Leon Lai',
+    subtitle: 'Rural peninsula twisties • Sweeping ridge hairpins & fast bay-to-bay transitions',
+    roadHalfWidth: 7.15,
+    aiPace: 1.10,
+    checkpointTime: 30.5,
+    hasTrams: false,
+    districts: [
+      { t: 0.0, name: 'CLEAR WATER BAY ROAD' },
+      { t: 0.26, name: 'SILVERSTRAND HEADLAND' },
+      { t: 0.54, name: 'HIRAM’S HIGHWAY TWIST' },
+      { t: 0.80, name: 'SAI KUNG HARBOUR APPROACH' }
+    ],
+    controlPoints: [
+      [0, 0], [160, -20], [315, 45], [275, 175], [440, 235],
+      [475, 395], [315, 510], [145, 465], [155, 325], [-25, 255],
+      [-95, 115]
+    ]
+  },
+  {
+    id: 'routetwisk',
+    tier: 3,
+    name: 'Route Twisk (Tai Mo Shan)',
+    stars: 11,
+    starText: '★★★★★★★★★★★',
+    songTitle: '餓狼傳說 • Jacky Cheung',
+    subtitle: 'Classic HK touge challenge • Steep mountain switchbacks & disciplined corner entry',
+    roadHalfWidth: 7.0,
+    aiPace: 1.12,
+    checkpointTime: 30,
+    hasTrams: false,
+    districts: [
+      { t: 0.0, name: 'TSUEN WAN FOOT OF ROUTE TWISK' },
+      { t: 0.25, name: 'LOWER TOUGE SWITCHBACKS' },
+      { t: 0.53, name: 'TAI MO SHAN MIST HAIRPINS' },
+      { t: 0.79, name: 'CHUEN LUNG OVERLOOK' }
+    ],
+    controlPoints: [
+      [0, 0], [135, -30], [235, 65], [115, 165], [275, 245],
+      [355, 365], [205, 475], [55, 415], [135, 295], [-45, 205],
+      [-85, 75]
+    ]
+  },
+  {
+    id: 'peak',
+    tier: 3,
+    name: 'Victoria Peak (Stubbs Rd & Peak Rd)',
+    stars: 12,
+    starText: '★★★★★★★★★★★★',
+    songTitle: '海闊天空 • Beyond',
+    subtitle: 'Championship finale • Relentless hairpins, narrow lines & fastest rival AI',
+    roadHalfWidth: 6.9,
+    aiPace: 1.14,
+    checkpointTime: 29,
+    hasTrams: false,
+    districts: [
+      { t: 0.0, name: 'STUBBS ROAD LOOKOUT' },
+      { t: 0.24, name: 'MAGAZINE GAP HAIRPIN' },
+      { t: 0.50, name: 'PEAK ROAD SWITCHBACKS' },
+      { t: 0.76, name: 'VICTORIA PEAK SUMMIT LOOP' }
+    ],
+    controlPoints: [
+      [0, 0], [140, -25], [240, 70], [105, 160], [265, 235],
+      [330, 355], [190, 465], [35, 405], [115, 285], [-55, 195],
+      [-90, 75]
     ]
   }
 ];
-
-window.buildTrackData = function (trackDef) {
-  const vecs = trackDef.controlPoints.map(p => new THREE.Vector3(p[0], 0, p[1]));
-  const curve = new THREE.CatmullRomCurve3(vecs, true, 'catmullrom', 0.42);
-  const SAMPLES = 420;
-  const pts = curve.getSpacedPoints(SAMPLES);
-  pts.pop();
-
-  const tangents = [];
-  const rights = [];
-  const curvatures = [];
-  let totalLength = 0;
-
-  for (let i = 0; i < SAMPLES; i++) {
-    const pPrev = pts[(i - 1 + SAMPLES) % SAMPLES];
-    const pCurr = pts[i];
-    const pNext = pts[(i + 1) % SAMPLES];
-    if (i > 0) totalLength += pCurr.distanceTo(pPrev);
-
-    const tan = new THREE.Vector3().subVectors(pNext, pPrev).normalize();
-    const right = new THREE.Vector3(-tan.z, 0, tan.x).normalize();
-    tangents.push(tan);
-    rights.push(right);
-
-    const v1 = new THREE.Vector3().subVectors(pCurr, pPrev).normalize();
-    const v2 = new THREE.Vector3().subVectors(pNext, pCurr).normalize();
-    curvatures.push(v1.x * v2.z - v1.z * v2.x);
-  }
-  totalLength += pts[0].distanceTo(pts[SAMPLES - 1]);
-
-  function sampleAt(s) {
-    const wrapped = ((s % totalLength) + totalLength) % totalLength;
-    const fIdx = (wrapped / totalLength) * SAMPLES;
-    const i0 = Math.floor(fIdx) % SAMPLES;
-    const i1 = (i0 + 1) % SAMPLES;
-    const alpha = fIdx - Math.floor(fIdx);
-
-    const pos = new THREE.Vector3().lerpVectors(pts[i0], pts[i1], alpha);
-    const tan = new THREE.Vector3().lerpVectors(tangents[i0], tangents[i1], alpha).normalize();
-    const right = new THREE.Vector3(-tan.z, 0, tan.x).normalize();
-    const curv = curvatures[i0] * (1 - alpha) + curvatures[i1] * alpha;
-    return { pos, tan, right, curv, t: wrapped / totalLength };
-  }
-
-  function isClearOfRoad(x, z, minClearance) {
-    const minSq = minClearance * minClearance;
-    for (let i = 0; i < SAMPLES; i += 2) {
-      const dx = x - pts[i].x;
-      const dz = z - pts[i].z;
-      if (dx * dx + dz * dz < minSq) return false;
-    }
-    return true;
-  }
-
-  return {
-    def: trackDef,
-    pts,
-    tangents,
-    rights,
-    curvatures,
-    totalLength,
-    roadHalfWidth: trackDef.roadHalfWidth,
-    sampleAt,
-    isClearOfRoad
-  };
-};
-
-// ===== PROCEDURAL HK TEXTURE GENERATORS (FAST & DETAILED) =====
-function makeSignMaterial(bgColor, borderColor, line1, line2, textColor) {
-  const c = document.createElement('canvas');
-  c.width = 512;
-  c.height = 160;
-  const ctx = c.getContext('2d');
-  ctx.fillStyle = bgColor;
-  ctx.fillRect(0, 0, 512, 160);
-  ctx.strokeStyle = borderColor;
-  ctx.lineWidth = 10;
-  ctx.strokeRect(8, 8, 496, 144);
-  ctx.fillStyle = textColor || '#ffffff';
-  ctx.textAlign = 'center';
-  ctx.font = 'bold 54px sans-serif';
-  ctx.fillText(line1, 256, 72);
-  if (line2) {
-    ctx.font = 'bold 38px sans-serif';
-    ctx.fillText(line2, 256, 128);
-  }
-  const tex = new THREE.CanvasTexture(c);
-  return new THREE.MeshBasicMaterial({ map: tex });
-}
-
-function makeFacadeMaterial(style, isNight, baseHex) {
-  const c = document.createElement('canvas');
-  c.width = 256;
-  c.height = 512;
-  const ctx = c.getContext('2d');
-
-  ctx.fillStyle = baseHex || (isNight ? '#1b263b' : '#7b8fa6');
-  ctx.fillRect(0, 0, 256, 512);
-
-  if (style === 'glass') {
-    const grad = ctx.createLinearGradient(0, 0, 256, 512);
-    grad.addColorStop(0, isNight ? '#0f2038' : '#4a7ba7');
-    grad.addColorStop(0.5, isNight ? '#183252' : '#7fb3d5');
-    grad.addColorStop(1, isNight ? '#0d1b2e' : '#3a6085');
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, 256, 512);
-
-    for (let y = 8; y < 490; y += 18) {
-      for (let x = 8; x < 248; x += 24) {
-        const lit = isNight ? (Math.sin(x * 13 + y * 7) > -0.15) : (Math.sin(x * 13 + y * 7) > 0.45);
-        ctx.fillStyle = lit
-          ? (isNight ? (y % 36 === 8 ? '#a8ecff' : '#ffeaa7') : '#d6eaf8')
-          : (isNight ? '#0b1626' : '#2e5173');
-        ctx.fillRect(x, y, 18, 12);
-      }
-    }
-    ctx.fillStyle = 'rgba(255,255,255,0.18)';
-    for (let x = 0; x < 256; x += 48) ctx.fillRect(x, 0, 3, 512);
-  } else if (style === 'monster' || style === 'residential') {
-    for (let y = 10; y < 455; y += 16) {
-      ctx.fillStyle = 'rgba(0,0,0,0.22)';
-      ctx.fillRect(0, y + 12, 256, 3);
-      for (let x = 6; x < 248; x += 18) {
-        const seed = Math.sin(x * 19.3 + y * 11.7);
-        if (isNight) {
-          ctx.fillStyle = seed > 0.1 ? '#ffd97d' : (seed > -0.35 ? '#7ec8e3' : '#161f2e');
-        } else {
-          ctx.fillStyle = seed > 0.3 ? '#d0e2f2' : '#2c3a4f';
-        }
-        ctx.fillRect(x, y, 12, 10);
-        ctx.fillStyle = '#cbd5e1';
-        ctx.fillRect(x + 9, y + 7, 4, 4);
-      }
-    }
-    ctx.fillStyle = '#1e293b';
-    ctx.fillRect(0, 462, 256, 50);
-    const shopCols = ['#ff5252', '#ffca28', '#26c6da', '#66bb6a'];
-    for (let i = 0; i < 4; i++) {
-      ctx.fillStyle = shopCols[i];
-      ctx.fillRect(8 + i * 62, 468, 54, 14);
-      ctx.fillStyle = '#fff8dc';
-      ctx.fillRect(10 + i * 62, 486, 50, 22);
-    }
-  } else if (style === 'boc') {
-    ctx.fillStyle = isNight ? '#11253e' : '#5382a8';
-    ctx.fillRect(0, 0, 256, 512);
-    for (let y = 10; y < 500; y += 16) {
-      ctx.fillStyle = isNight ? 'rgba(140, 220, 255, 0.35)' : 'rgba(220, 240, 255, 0.4)';
-      ctx.fillRect(8, y, 240, 6);
-    }
-    ctx.strokeStyle = isNight ? '#e0f4ff' : '#ffffff';
-    ctx.lineWidth = 10;
-    for (let y = 0; y < 512; y += 128) {
-      ctx.beginPath();
-      ctx.moveTo(0, y); ctx.lineTo(256, y + 128);
-      ctx.moveTo(256, y); ctx.lineTo(0, y + 128);
-      ctx.stroke();
-      ctx.strokeRect(4, y + 4, 248, 120);
-    }
-  } else if (style === 'mplus') {
-    ctx.fillStyle = '#141c26';
-    ctx.fillRect(0, 0, 256, 512);
-    ctx.fillStyle = '#00e5ff';
-    ctx.fillRect(16, 120, 224, 160);
-    ctx.fillStyle = '#0a121c';
-    ctx.font = 'bold 96px sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText('M+', 128, 232);
-  } else if (style === 'sogo') {
-    ctx.fillStyle = '#1b2432';
-    ctx.fillRect(0, 0, 256, 512);
-    ctx.fillStyle = '#e5203b';
-    ctx.fillRect(14, 40, 228, 180);
-    ctx.fillStyle = '#ffffff';
-    ctx.font = 'bold 64px sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText('SOGO', 128, 152);
-    ctx.fillStyle = '#ffcc33';
-    ctx.fillRect(14, 245, 228, 95);
-    ctx.fillStyle = '#111';
-    ctx.font = 'bold 42px sans-serif';
-    ctx.fillText('崇光百貨', 128, 308);
-  }
-
-  const tex = new THREE.CanvasTexture(c);
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  return isNight
-    ? new THREE.MeshBasicMaterial({ map: tex })
-    : new THREE.MeshLambertMaterial({ map: tex });
-}
-
-// ===== SCENERY & LANDMARK BUILDER =====
-window.buildTrackScene = function (scene, trackData, isNight) {
-  const { def, pts, tangents, rights, totalLength, roadHalfWidth, sampleAt, isClearOfRoad } = trackData;
-  const N = pts.length;
-  const startLights = [];
-  const trams = [];
-
-  const matGlassBlue = makeFacadeMaterial('glass', isNight, '#4a7ba7');
-  const matResWarm = makeFacadeMaterial('residential', isNight, isNight ? '#242b38' : '#c9b39b');
-  const matResCool = makeFacadeMaterial('residential', isNight, isNight ? '#1c2636' : '#a8bac9');
-  const matMonsterA = makeFacadeMaterial('monster', isNight, isNight ? '#2c2420' : '#d6a488');
-  const matMonsterB = makeFacadeMaterial('monster', isNight, isNight ? '#202b30' : '#9ab4c2');
-  const matRoof = new THREE.MeshLambertMaterial({ color: isNight ? 0x161d2b : 0x5c6878 });
-
-  const waterMat = new THREE.MeshLambertMaterial({ color: isNight ? 0x06192e : 0x156d9c });
-  const water = new THREE.Mesh(new THREE.PlaneGeometry(3600, 3600), waterMat);
-  water.rotation.x = -Math.PI / 2;
-  water.position.y = -3.2;
-  scene.add(water);
-
-  if (def.id === 'tst' || def.id === 'central') {
-    const land = new THREE.Mesh(
-      new THREE.PlaneGeometry(1200, 1200),
-      new THREE.MeshLambertMaterial({ color: isNight ? 0x121722 : 0x454d59 })
-    );
-    land.rotation.x = -Math.PI / 2;
-    land.position.set(100, -0.5, 250);
-    scene.add(land);
-  }
-
-  const deckPositions = [];
-  const roadPositions = [];
-  const indices = [];
-  const deckHalf = roadHalfWidth + 1.4;
-
-  for (let i = 0; i < N; i++) {
-    const p = pts[i];
-    const r = rights[i];
-    deckPositions.push(
-      p.x - r.x * deckHalf, -0.08, p.z - r.z * deckHalf,
-      p.x + r.x * deckHalf, -0.08, p.z + r.z * deckHalf
-    );
-    roadPositions.push(
-      p.x - r.x * roadHalfWidth, 0.02, p.z - r.z * roadHalfWidth,
-      p.x + r.x * roadHalfWidth, 0.02, p.z + r.z * roadHalfWidth
-    );
-    const next = (i + 1) % N;
-    const a = i * 2, b = i * 2 + 1, c = next * 2, d = next * 2 + 1;
-    indices.push(a, b, c, b, d, c);
-  }
-
-  const deckGeo = new THREE.BufferGeometry();
-  deckGeo.setAttribute('position', new THREE.Float32BufferAttribute(deckPositions, 3));
-  deckGeo.setIndex(indices);
-  deckGeo.computeVertexNormals();
-  scene.add(new THREE.Mesh(deckGeo, new THREE.MeshLambertMaterial({ color: 0x8b95a5, side: THREE.DoubleSide })));
-
-  const roadGeo = new THREE.BufferGeometry();
-  roadGeo.setAttribute('position', new THREE.Float32BufferAttribute(roadPositions, 3));
-  roadGeo.setIndex(indices);
-  roadGeo.computeVertexNormals();
-  scene.add(new THREE.Mesh(roadGeo, new THREE.MeshLambertMaterial({ color: isNight ? 0x1b2028 : 0x2a303a, side: THREE.DoubleSide })));
-
-  const railMat = new THREE.MeshLambertMaterial({ color: 0xdbe2ea });
-  const dashMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
-  const yellowEdgeMat = new THREE.MeshBasicMaterial({ color: 0xffcc33 });
-  const curbRed = new THREE.MeshBasicMaterial({ color: 0xd92626 });
-  const curbWhite = new THREE.MeshBasicMaterial({ color: 0xf1f5f9 });
-  const poleMat = new THREE.MeshLambertMaterial({ color: 0x64748b });
-  const lampGlow = new THREE.MeshBasicMaterial({ color: isNight ? 0xffe680 : 0xffffff });
-  const pillarMat = new THREE.MeshLambertMaterial({ color: 0x7c8798 });
-
-  for (let i = 0; i < N; i++) {
-    const p = pts[i];
-    const pNext = pts[(i + 1) % N];
-    const r = rights[i];
-    const segLen = p.distanceTo(pNext);
-    const ang = Math.atan2(tangents[i].x, tangents[i].z);
-
-    [-1, 1].forEach(side => {
-      const gx = p.x + r.x * side * (roadHalfWidth + 0.65);
-      const gz = p.z + r.z * side * (roadHalfWidth + 0.65);
-      const isCorner = Math.abs(trackData.curvatures[i]) > 0.036;
-      const mat = isCorner ? (i % 4 < 2 ? curbRed : curbWhite) : railMat;
-      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.85, segLen + 0.35), mat);
-      rail.position.set(gx, 0.42, gz);
-      rail.rotation.y = ang;
-      scene.add(rail);
-
-      if (i % 2 === 0) {
-        const edge = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.04, segLen + 0.2), yellowEdgeMat);
-        edge.position.set(p.x + r.x * side * (roadHalfWidth - 0.35), 0.05, p.z + r.z * side * (roadHalfWidth - 0.35));
-        edge.rotation.y = ang;
-        scene.add(edge);
-      }
-    });
-
-    if (i % 2 === 0) {
-      const laneOffset = roadHalfWidth / 3;
-      [-laneOffset, laneOffset].forEach(off => {
-        const dash = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.04, segLen * 0.58), dashMat);
-        dash.position.set(p.x + r.x * off, 0.05, p.z + r.z * off);
-        dash.rotation.y = ang;
-        scene.add(dash);
-      });
-    }
-
-    if (i % 12 === 0) {
-      const side = (i % 24 === 0) ? 1 : -1;
-      const lx = p.x + r.x * side * (roadHalfWidth + 1.15);
-      const lz = p.z + r.z * side * (roadHalfWidth + 1.15);
-      const pole = new THREE.Mesh(new THREE.BoxGeometry(0.22, 7.2, 0.22), poleMat);
-      pole.position.set(lx, 3.6, lz);
-      scene.add(pole);
-      const bulb = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.22, 0.4), lampGlow);
-      bulb.position.set(lx - r.x * side * 0.7, 7.1, lz - r.z * side * 0.7);
-      bulb.rotation.y = ang;
-      scene.add(bulb);
-    }
-
-    if ((def.id === 'iec' || def.id === 'tko') && i % 10 === 0) {
-      const pier = new THREE.Mesh(new THREE.BoxGeometry(roadHalfWidth * 1.4, 3.4, 1.8), pillarMat);
-      pier.position.set(p.x, -1.8, p.z);
-      pier.rotation.y = ang;
-      scene.add(pier);
-    }
-  }
-
-  const startS = sampleAt(0);
-  const gantry = new THREE.Group();
-  gantry.position.copy(startS.pos);
-  gantry.rotation.y = Math.atan2(startS.tan.x, startS.tan.z);
-
-  const postMat = new THREE.MeshLambertMaterial({ color: 0xdbe2ea });
-  [-1, 1].forEach(side => {
-    const post = new THREE.Mesh(new THREE.BoxGeometry(0.9, 9.5, 0.9), postMat);
-    post.position.set(side * (roadHalfWidth + 1.4), 4.75, 0);
-    gantry.add(post);
-  });
-  const beam = new THREE.Mesh(
-    new THREE.BoxGeometry((roadHalfWidth + 1.8) * 2, 1.8, 1.2),
-    makeSignMaterial('#0a7d4f', '#ffffff', 'START / FINISH', def.name.toUpperCase(), '#ffffff')
-  );
-  beam.position.set(0, 8.8, 0);
-  gantry.add(beam);
-
-  [-3.2, 0, 3.2].forEach(lx => {
-    const bulbMat = new THREE.MeshBasicMaterial({ color: 0x331111 });
-    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.55, 10, 10), bulbMat);
-    bulb.position.set(lx, 7.5, -0.7);
-    gantry.add(bulb);
-    startLights.push(bulbMat);
-  });
-  scene.add(gantry);
-
-  [0.333, 0.666].forEach(frac => {
-    const cp = sampleAt(totalLength * frac);
-    const cpGroup = new THREE.Group();
-    cpGroup.position.copy(cp.pos);
-    cpGroup.rotation.y = Math.atan2(cp.tan.x, cp.tan.z);
-    const cpMat = new THREE.MeshBasicMaterial({ color: 0x00e5ff, transparent: true, opacity: 0.78 });
-    const arch = new THREE.Mesh(new THREE.BoxGeometry((roadHalfWidth + 1.2) * 2, 0.7, 0.7), cpMat);
-    arch.position.y = 7.8;
-    cpGroup.add(arch);
-    [-1, 1].forEach(side => {
-      const p = new THREE.Mesh(new THREE.BoxGeometry(0.6, 7.8, 0.6), cpMat);
-      p.position.set(side * (roadHalfWidth + 1.2), 3.9, 0);
-      cpGroup.add(p);
-    });
-    scene.add(cpGroup);
-  });
-
-  function safePlace(mesh, x, y, z, clearance) {
-    if (!isClearOfRoad(x, z, clearance)) return false;
-    mesh.position.set(x, y, z);
-    scene.add(mesh);
-    return true;
-  }
-
-  function addHighwaySign(frac, line1, line2, bg, border, txt) {
-    const sp = sampleAt(totalLength * frac);
-    const g = new THREE.Group();
-    g.position.copy(sp.pos);
-    g.rotation.y = Math.atan2(sp.tan.x, sp.tan.z);
-    [-1, 1].forEach(side => {
-      const p = new THREE.Mesh(new THREE.BoxGeometry(0.55, 8.6, 0.55), postMat);
-      p.position.set(side * (roadHalfWidth + 1.3), 4.3, 0);
-      g.add(p);
-    });
-    const board = new THREE.Mesh(
-      new THREE.BoxGeometry(12.2, 3.3, 0.45),
-      makeSignMaterial(bg || '#0a7d4f', border || '#ffffff', line1, line2, txt || '#ffffff')
-    );
-    board.position.set(0, 8.2, 0);
-    g.add(board);
-    scene.add(g);
-  }
-
-  function makeTexturedTower(w, h, d, facadeMat) {
-    const mats = [facadeMat, facadeMat, matRoof, matRoof, facadeMat, facadeMat];
-    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mats);
-    m.position.y = h / 2;
-    return m;
-  }
-
-  function makeICC(x, z) {
-    const g = new THREE.Group();
-    const base = makeTexturedTower(34, 150, 34, matGlassBlue);
-    g.add(base);
-    const upper = makeTexturedTower(28, 70, 28, matGlassBlue);
-    upper.position.y = 185;
-    g.add(upper);
-    const crown = new THREE.Mesh(
-      new THREE.BoxGeometry(30, 6, 30),
-      new THREE.MeshBasicMaterial({ color: 0x00e5ff })
-    );
-    crown.position.y = 222;
-    g.add(crown);
-    safePlace(g, x, 0, z, 34);
-  }
-
-  function makeStarFerry(x, z, rotY) {
-    if (!isClearOfRoad(x, z, 20)) return;
-    const f = new THREE.Group();
-    const hull = new THREE.Mesh(new THREE.BoxGeometry(6.0, 2.2, 18), new THREE.MeshLambertMaterial({ color: 0x0a7d4f }));
-    hull.position.y = -1.8;
-    f.add(hull);
-    const deck = new THREE.Mesh(new THREE.BoxGeometry(5.4, 2.6, 14.5), new THREE.MeshLambertMaterial({ color: 0xf8fafc }));
-    deck.position.y = 0.5;
-    f.add(deck);
-    const cabinGlow = new THREE.Mesh(new THREE.BoxGeometry(5.6, 1.0, 12.0), new THREE.MeshBasicMaterial({ color: 0xffe680 }));
-    cabinGlow.position.y = 0.6;
-    f.add(cabinGlow);
-    f.position.set(x, 0, z);
-    f.rotation.y = rotY;
-    scene.add(f);
-  }
-
-  function makeHill(r, h, x, z) {
-    if (!isClearOfRoad(x, z, r + roadHalfWidth + 14)) return;
-    const hill = new THREE.Mesh(
-      new THREE.ConeGeometry(r, h, 7),
-      new THREE.MeshLambertMaterial({ color: isNight ? 0x0f2420 : 0x2b6e44 })
-    );
-    hill.position.set(x, h / 2 - 3, z);
-    scene.add(hill);
-  }
-
-  if (def.id === 'iec') {
-    addHighwaySign(0.13, '鰂魚涌 QUARRY BAY', '太古城 TAI KOO SHING');
-    addHighwaySign(0.45, '柴灣 CHAI WAN', '東區海底隧道 EHC');
-    addHighwaySign(0.78, '銅鑼灣 CAUSEWAY BAY', '中環 CENTRAL');
-
-    const mb = new THREE.Group();
-    const backWing = makeTexturedTower(56, 62, 12, matMonsterA);
-    backWing.position.set(0, 31, -20);
-    mb.add(backWing);
-    const leftWing = makeTexturedTower(14, 58, 36, matMonsterB);
-    leftWing.position.set(-21, 29, 2);
-    mb.add(leftWing);
-    const rightWing = makeTexturedTower(14, 58, 36, matMonsterA);
-    rightWing.position.set(21, 29, 2);
-    mb.add(rightWing);
-    safePlace(mb, 185, 0, -40, 20);
-
-    makeICC(200, 620);
-    [
-      [75, 135, 595], [135, 160, 610], [268, 145, 615], [335, 125, 600], [395, 105, 585]
-    ].forEach(([kx, kh, kz], idx) => {
-      safePlace(makeTexturedTower(26, kh, 26, idx % 2 === 0 ? matGlassBlue : matResCool), kx, 0, kz, 30);
-    });
-
-    makeHill(135, 155, 220, 790);
-    makeHill(110, 120, 360, 770);
-    makeHill(100, 110, 60, 760);
-
-    makeStarFerry(180, 260, 0.4);
-    makeStarFerry(290, 330, -0.7);
-    makeStarFerry(60, 310, 1.1);
-
-    for (let i = 0; i < N; i += 10) {
-      const p = pts[i];
-      const r = rights[i];
-      const bx = p.x - r.x * (roadHalfWidth + 22);
-      const bz = p.z - r.z * (roadHalfWidth + 22);
-      safePlace(makeTexturedTower(18, 46 + (i % 4) * 18, 18, i % 20 === 0 ? matResWarm : matResCool), bx, 0, bz, roadHalfWidth + 14);
-    }
-
-  } else if (def.id === 'tko') {
-    addHighwaySign(0.12, '將軍澳跨灣連接路', 'TKO CROSS BAY LINK');
-    addHighwaySign(0.68, '將藍隧道', 'TKO–LAM TIN TUNNEL');
-
-    const archStartIdx = Math.floor(N * 0.22);
-    const archSpan = 28;
-    const whiteMat = new THREE.MeshLambertMaterial({ color: 0xf8fafc });
-    for (let k = 0; k < archSpan; k++) {
-      const idx = (archStartIdx + k) % N;
-      const p = pts[idx];
-      const r = rights[idx];
-      const frac = k / (archSpan - 1);
-      const archH = Math.sin(frac * Math.PI) * 28 + 4.5;
-      const ang = Math.atan2(tangents[idx].x, tangents[idx].z);
-
-      [-1, 1].forEach(side => {
-        const px = p.x + r.x * side * (roadHalfWidth + 3.6);
-        const pz = p.z + r.z * side * (roadHalfWidth + 3.6);
-        const rib = new THREE.Mesh(new THREE.BoxGeometry(1.7, 2.2, 5.8), whiteMat);
-        rib.position.set(px + r.x * side * (archH * 0.16), archH, pz + r.z * side * (archH * 0.16));
-        rib.rotation.y = ang;
-        scene.add(rib);
-
-        if (k % 2 === 0) {
-          const cable = new THREE.Mesh(new THREE.BoxGeometry(0.28, archH, 0.28), whiteMat);
-          cable.position.set(px, archH / 2, pz);
-          scene.add(cable);
-        }
-      });
-
-      if (k === Math.floor(archSpan / 2)) {
-        const brace = new THREE.Mesh(new THREE.BoxGeometry((roadHalfWidth + 7.8) * 2, 1.9, 2.6), whiteMat);
-        brace.position.set(p.x, archH, p.z);
-        brace.rotation.y = ang;
-        scene.add(brace);
-      }
-    }
-
-    const tun = sampleAt(totalLength * 0.80);
-    const portal = new THREE.Group();
-    portal.position.copy(tun.pos);
-    portal.rotation.y = Math.atan2(tun.tan.x, tun.tan.z);
-    const concMat = new THREE.MeshLambertMaterial({ color: 0x94a3b8 });
-    [-1, 1].forEach(side => {
-      const wall = new THREE.Mesh(new THREE.BoxGeometry(3.4, 11.5, 22), concMat);
-      wall.position.set(side * (roadHalfWidth + 2.5), 5.75, 0);
-      portal.add(wall);
-    });
-    const roof = new THREE.Mesh(new THREE.BoxGeometry((roadHalfWidth + 4.2) * 2, 2.6, 22), concMat);
-    roof.position.set(0, 11.6, 0);
-    portal.add(roof);
-    const strip = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.3, 20), new THREE.MeshBasicMaterial({ color: 0xffe680 }));
-    strip.position.set(0, 10.1, 0);
-    portal.add(strip);
-    scene.add(portal);
-
-    for (let i = 0; i < 9; i++) {
-      safePlace(
-        makeTexturedTower(20, 82 + (i % 3) * 20, 20, i % 2 === 0 ? matResCool : matGlassBlue),
-        355 + i * 24, 0, 530 - i * 18, 24
-      );
-    }
-    makeStarFerry(140, 260, 0.8);
-    makeStarFerry(240, 180, -0.5);
-    makeHill(95, 110, -230, 320);
-    makeHill(85, 95, -200, 110);
-
-  } else if (def.id === 'tst') {
-    const neonSigns = [
-      ['#ff2e93', '茶餐廳', 'CAFE'],
-      ['#00e5ff', '海鮮酒家', 'SEAFOOD'],
-      ['#ffcc33', '押', 'PAWN'],
-      ['#38ef7d', '賓館', 'HOTEL'],
-      ['#ff5722', '燒臘大王', 'BBQ'],
-      ['#c084fc', '藥房', 'PHARMACY']
-    ];
-    for (let i = 4; i < 84; i += 6) {
-      const p = pts[i];
-      const r = rights[i];
-      const ang = Math.atan2(tangents[i].x, tangents[i].z);
-      const side = (i % 12 === 4) ? 1 : -1;
-      const [col, t1, t2] = neonSigns[(i / 6) % neonSigns.length | 0];
-      const sign = new THREE.Mesh(
-        new THREE.BoxGeometry(8.6, 3.0, 0.55),
-        makeSignMaterial('#0f172a', col, t1, t2, col)
-      );
-      sign.position.set(p.x + r.x * side * (roadHalfWidth - 1.5), 7.6 + (i % 3) * 1.1, p.z + r.z * side * (roadHalfWidth - 1.5));
-      sign.rotation.y = ang;
-      scene.add(sign);
-    }
-
-    addHighwaySign(0.24, '廟街 TEMPLE ST', '佐敦 JORDAN', '#991b1b', '#ffcc33', '#ffcc33');
-
-    const clock = new THREE.Group();
-    const brick = new THREE.Mesh(new THREE.BoxGeometry(7, 30, 7), new THREE.MeshLambertMaterial({ color: 0xa63a2b }));
-    brick.position.y = 15;
-    clock.add(brick);
-    const dial = new THREE.Mesh(new THREE.BoxGeometry(7.3, 3.6, 3.6), new THREE.MeshBasicMaterial({ color: 0xfff8dc }));
-    dial.position.y = 25;
-    clock.add(dial);
-    const spire = new THREE.Mesh(new THREE.ConeGeometry(3.8, 12, 4), new THREE.MeshLambertMaterial({ color: 0xf1f5f9 }));
-    spire.position.y = 36;
-    clock.add(spire);
-    safePlace(clock, -168, 0, 250, 20);
-
-    const dome = new THREE.Mesh(
-      new THREE.SphereGeometry(16, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2),
-      new THREE.MeshLambertMaterial({ color: 0xe6dac3 })
-    );
-    safePlace(dome, -182, 0, 140, 24);
-
-    const matMPlus = makeFacadeMaterial('mplus', isNight);
-    safePlace(makeTexturedTower(46, 30, 12, matMPlus), -35, 0, 520, 24);
-    makeICC(-115, 520);
-
-    for (let i = 0; i < N; i += 8) {
-      const p = pts[i];
-      const r = rights[i];
-      [-1, 1].forEach(side => {
-        const bx = p.x + r.x * side * (roadHalfWidth + 17);
-        const bz = p.z + r.z * side * (roadHalfWidth + 17);
-        safePlace(
-          makeTexturedTower(15, 28 + (i % 4) * 12, 15, side === 1 ? matMonsterA : matResWarm),
-          bx, 0, bz, roadHalfWidth + 11
-        );
-      });
-    }
-
-  } else if (def.id === 'central') {
-    addHighwaySign(0.24, '灣仔 WAN CHAI', '會展 HKCEC');
-    addHighwaySign(0.52, '銅鑼灣 CAUSEWAY BAY', '維多利亞公園');
-
-    const matBOC = makeFacadeMaterial('boc', isNight);
-    const boc = new THREE.Group();
-    const b1 = makeTexturedTower(22, 150, 22, matBOC);
-    boc.add(b1);
-    const b2 = makeTexturedTower(14, 105, 14, matBOC);
-    b2.position.set(10, 52.5, 6);
-    boc.add(b2);
-    const frameMat = new THREE.MeshBasicMaterial({ color: 0xe2f1ff });
-    [-4, 4].forEach(sx => {
-      const ant = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.7, 36, 6), frameMat);
-      ant.position.set(sx, 168, 0);
-      boc.add(ant);
-    });
-    safePlace(boc, 80, 0, -42, 22);
-
-    const hsbc = new THREE.Group();
-    const hBody = makeTexturedTower(30, 88, 18, matGlassBlue);
-    hsbc.add(hBody);
-    const steelMat = new THREE.MeshLambertMaterial({ color: 0x475569 });
-    [-12, 0, 12].forEach(ox => {
-      const col = new THREE.Mesh(new THREE.BoxGeometry(2.2, 92, 20), steelMat);
-      col.position.set(ox, 46, 0);
-      hsbc.add(col);
-    });
-    safePlace(hsbc, 12, 0, -40, 22);
-
-    makeICC(-82, -45);
-
-    const hkcec = new THREE.Mesh(
-      new THREE.CylinderGeometry(22, 22, 44, 14, 1, false, 0, Math.PI),
-      new THREE.MeshLambertMaterial({ color: 0xdbeafe })
-    );
-    hkcec.rotation.z = Math.PI / 2;
-    safePlace(hkcec, 430, 2, 230, 28);
-
-    const bauhinia = new THREE.Mesh(
-      new THREE.OctahedronGeometry(7.0, 0),
-      new THREE.MeshBasicMaterial({ color: 0xffcc00 })
-    );
-    safePlace(bauhinia, 420, 8, 175, 18);
-
-    const matSogo = makeFacadeMaterial('sogo', isNight);
-    safePlace(makeTexturedTower(26, 44, 18, matSogo), 245, 0, 440, 22);
-
-    [0.06, 0.88].forEach(frac => {
-      const fb = sampleAt(totalLength * frac);
-      const bridge = new THREE.Mesh(
-        new THREE.BoxGeometry((roadHalfWidth + 2.2) * 2, 2.4, 4.4),
-        new THREE.MeshLambertMaterial({ color: 0xcbd5e1 })
-      );
-      bridge.position.set(fb.pos.x, 7.8, fb.pos.z);
-      bridge.rotation.y = Math.atan2(fb.tan.x, fb.tan.z);
-      scene.add(bridge);
-    });
-
-    for (let i = 0; i < N; i += 10) {
-      const p = pts[i];
-      const r = rights[i];
-      const bx = p.x + r.x * (roadHalfWidth + 18);
-      const bz = p.z + r.z * (roadHalfWidth + 18);
-      safePlace(
-        makeTexturedTower(16, 42 + (i % 5) * 18, 16, i % 20 === 0 ? matGlassBlue : matResCool),
-        bx, 0, bz, roadHalfWidth + 12
-      );
-    }
-
-    const tramColors = [0x0a7d4f, 0xd92626, 0x1e40af];
-    [0.18, 0.52, 0.84].forEach((startFrac, idx) => {
-      const tg = new THREE.Group();
-      const body = new THREE.Mesh(
-        new THREE.BoxGeometry(2.3, 3.6, 7.2),
-        new THREE.MeshLambertMaterial({ color: tramColors[idx] })
-      );
-      body.position.y = 2.0;
-      tg.add(body);
-      const win = new THREE.Mesh(
-        new THREE.BoxGeometry(2.36, 1.1, 6.2),
-        new THREE.MeshBasicMaterial({ color: 0xffe680 })
-      );
-      win.position.y = 2.8;
-      tg.add(win);
-      scene.add(tg);
-      trams.push({
-        mesh: tg,
-        s: totalLength * startFrac,
-        lat: (idx % 2 === 0) ? -2.2 : 2.2,
-        speed: 14,
-        halfW: 1.35,
-        halfL: 3.8
-      });
-    });
-  }
-
-  return { startLights, trams };
-};
