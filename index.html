@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>HK Retro Racer (v15)</title>
+  <title>HK Retro Racer (v16)</title>
   <style>
     :root {
       --bg-dark: #0b1020;
@@ -26,7 +26,6 @@
       position: fixed; inset: 0; width: 100%; height: 100%; display: block; z-index: 1;
     }
 
-    /* ===== MENU OVERLAY ===== */
     #menu-overlay {
       position: fixed; inset: 0; z-index: 20;
       background: radial-gradient(circle at 50% 15%, rgba(20, 42, 82, 0.92), rgba(7, 11, 22, 0.97));
@@ -272,12 +271,11 @@
 <body>
   <canvas id="game-canvas"></canvas>
 
-  <!-- MAIN MENU -->
   <div id="menu-overlay">
     <div class="menu-shell">
       <div class="menu-header">
         <div class="title-block">
-          <h1>HK Retro Racer (v15)</h1>
+          <h1>HK Retro Racer (v16)</h1>
           <p>3 Tiers • 12 Hong Kong Circuits • 80s/90s Cantopop FM Radio</p>
         </div>
         <div class="header-controls">
@@ -340,7 +338,6 @@
     </div>
   </div>
 
-  <!-- IN-GAME HUD -->
   <div id="hud">
     <div class="hud-top">
       <div id="radar-wrap">
@@ -388,7 +385,6 @@
     </div>
   </div>
 
-  <!-- FINISH MODAL -->
   <div class="modal-bg" id="finish-modal">
     <div class="modal-card">
       <h2 id="finish-title">RACE COMPLETE!</h2>
@@ -406,7 +402,6 @@
     </div>
   </div>
 
-  <!-- LEADERBOARD MODAL -->
   <div class="modal-bg" id="lb-modal">
     <div class="modal-card">
       <h2 id="lb-title">TOP 5 TIMES</h2>
@@ -421,8 +416,8 @@
   </div>
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-  <script src="cars.js?v=15"></script>
-  <script src="tracks-tier1.js?v=15"></script>
-  <script src="game.js?v=15"></script>
+  <script src="cars.js?v=16"></script>
+  <script src="tracks-tier1.js?v=16"></script>
+  <script src="game.js?v=16"></script>
 </body>
 </html>
